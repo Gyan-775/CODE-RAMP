@@ -1,0 +1,3 @@
+[db] initialized
+[server] listening on http://localhost:3099
+[http] GET /api/health → 200 (4ms)
