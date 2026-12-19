@@ -114,9 +114,9 @@ export function MentorPage() {
   }
 
   const starters: Array<[string, string]> = [
-    ["Architecture", "How do the entry points connect to each other?"],
-    ["Data flow", "How does data move through this repository?"],
-    ["Conventions", "Which conventions should I follow when editing this codebase?"],
+    ["Everyday question", "Why is the sky blue?"],
+    ["Learn something", "Explain recursion with a simple example."],
+    ["This repository", "How does data move through this repository?"],
   ];
   const referencedFiles = new Map<string, number>();
   for (const message of messages) {
@@ -177,8 +177,8 @@ export function MentorPage() {
           {messages.length === 0 ? (
             <div className="mentor-empty">
               <div className="mentor-empty-icon"><FontAwesomeIcon icon={faTerminal} /></div>
-              <h2>Start with a repository question</h2>
-              <p>Answers are grounded in the files, symbols, and structure of {analysis?.repo.name || "this repository"}.</p>
+              <h2>Start a conversation</h2>
+              <p>Ask about everyday topics, ideas, learning, programming, or {analysis?.repo.name || "your repository"}.</p>
               <div className="starter-grid">
                 {starters.map(([group, prompt]) => (
                   <button key={prompt} onClick={() => setInput(prompt)}>
@@ -222,7 +222,7 @@ export function MentorPage() {
         </div>
 
         <div className="suggested-prompts">
-          {["Explain the request flow", "Find the risky pattern", "Which file should I read first?"].map((prompt) => (
+          {["Explain a concept simply", "Brainstorm a project idea", "Trace the request flow"].map((prompt) => (
             <button key={prompt} onClick={() => setInput(prompt)}>{prompt}</button>
           ))}
         </div>
@@ -237,7 +237,7 @@ export function MentorPage() {
                 void send();
               }
             }}
-            placeholder="@ to reference a file"
+            placeholder="Ask anything or type @ to reference a file"
           />
           <div className="composer-footer">
             <div className="composer-left">
@@ -256,7 +256,7 @@ export function MentorPage() {
             </button>
           </div>
         </div>
-        <p className="composer-citation">Answers cite repository evidence when available. Verify before shipping.</p>
+        <p className="composer-citation">Repository answers cite evidence when available.</p>
       </section>
 
       <aside className="mentor-context">

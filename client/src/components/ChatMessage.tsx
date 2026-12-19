@@ -14,6 +14,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import type { Evidence, StoredMessage } from "../types/index.js";
 import { MermaidDiagram } from "./MermaidDiagram.js";
+import { parseMentorEnvelope } from "../../../shared/src/mentorResponse.js";
 
 interface Props {
   message: StoredMessage;
@@ -23,34 +24,29 @@ interface Props {
   onRetry?: () => void;
 }
 
-function stripFence(value: string): string {
-  return value.trim().replace(/^```(?:json|markdown|text)?\s*/i, "").replace(/\s*```$/, "").trim();
-}
-
 function parseMentorContent(raw: string): { markdown: string; sources: Evidence[] } {
-  const cleaned = stripFence(raw);
-  if (cleaned.startsWith("{")) {
-    try {
-      const parsed = JSON.parse(cleaned) as {
-        answer?: unknown;
-        markdown?: unknown;
-        sources?: Evidence[];
-        evidence?: Evidence[];
-      };
-      return {
-        markdown:
-          typeof parsed.answer === "string"
-            ? parsed.answer
-            : typeof parsed.markdown === "string"
-              ? parsed.markdown
-              : cleaned,
-        sources: parsed.sources ?? parsed.evidence ?? [],
-      };
-    } catch {
-      // Fall through and render the original text as markdown.
-    }
-  }
-  return { markdown: raw, sources: [] };
+  const parsed = parseMentorEnvelope(raw);
+  const metadata = parsed?.sources ?? parsed?.evidence;
+  const sources = Array.isArray(metadata)
+    ? metadata.flatMap((source): Evidence[] => {
+        if (
+          typeof source !== "object" ||
+          source === null ||
+          !("file" in source) ||
+          typeof source.file !== "string" ||
+          !("reason" in source) ||
+          typeof source.reason !== "string"
+        ) {
+          return [];
+        }
+        return [{
+          file: source.file,
+          symbol: "symbol" in source && typeof source.symbol === "string" ? source.symbol : null,
+          reason: source.reason,
+        }];
+      })
+    : [];
+  return { markdown: parsed?.answer ?? raw, sources };
 }
 
 function CopyButton({ getText, label = "Copy" }: { getText: () => string; label?: string }) {
@@ -92,8 +88,12 @@ export function ChatMessage({ message, evidence = [], streaming = false, toolsSt
         <span>Mentor</span>
         <span aria-hidden="true">·</span>
         <time>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
-        <span aria-hidden="true">·</span>
-        <span>{sources.length || 4} sources</span>
+        {sources.length > 0 && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>{sources.length} sources</span>
+          </>
+        )}
         {streaming && <span className="mentor-stream-cursor" aria-label="Streaming" />}
       </div>
 

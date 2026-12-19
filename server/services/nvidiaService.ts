@@ -51,6 +51,7 @@ function extractResponse(
   raw: string,
   messages: ChatMessage[],
   provider: "nvidia" | "freellmapi",
+  responseFormat?: ChatOptions["responseFormat"],
 ): unknown {
   try {
     return parseJsonCandidate(raw);
@@ -58,7 +59,7 @@ function extractResponse(
     const expectsMentorAnswer = messages.some((message) =>
       messageText(message).includes('"answer": "string'),
     );
-    if (expectsMentorAnswer && raw.trim()) {
+    if ((responseFormat === "mentor" || expectsMentorAnswer) && raw.trim()) {
       return {
         answer: raw.trim(),
         evidence: [],
@@ -234,5 +235,5 @@ export async function nvidiaChat<T = unknown>(
       throw error;
     }
   }
-  return extractResponse(raw, messages, providerConfig().provider) as T;
+  return extractResponse(raw, messages, providerConfig().provider, opts.responseFormat) as T;
 }

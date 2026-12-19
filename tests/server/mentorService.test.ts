@@ -36,6 +36,7 @@ vi.mock("../../server/services/aiProvider.js", () => ({
     feedback: "Correct! The auth middleware is in authMiddleware.ts.",
   }),
 }));
+import { chat } from "../../server/services/aiProvider.js";
 
 // Keep watsonxService mock for direct WatsonxError import
 vi.mock("../../server/services/watsonxService.js", () => ({
@@ -86,13 +87,52 @@ const DIGEST = "REPOSITORY: https://github.com/test/m-demo\nLanguage: TypeScript
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe("LEARN state", () => {
-  it("cleans escaped newlines and leaked response metadata", () => {
+  it("extracts a property-only JSON answer without exposing its wrapper", () => {
     const cleaned = cleanMentorText(
-      "## Flow\\n\\n1. Load the page\\n2. Render the data\\n\\n\"evidence\": [{\"file\":\"script.js\"}]",
+      '"answer": "## Architecture Overview\\n\\nThe repository has a client and server package."',
     );
-    expect(cleaned).toBe("## Flow\n\n1. Load the page\n2. Render the data");
-    expect(cleaned).not.toContain("\\n");
-    expect(cleaned).not.toContain("evidence");
+    expect(cleaned).toBe("## Architecture Overview\n\nThe repository has a client and server package.");
+    expect(cleaned).not.toContain('"answer"');
+  });
+
+  it("preserves legitimate JSON examples and escaped text in Markdown", () => {
+    const markdown = 'Use `{"answer":"example"}` as a sample; the literal `\\n` is two characters.';
+    expect(cleanMentorText(markdown)).toBe(markdown);
+    const codeBlock = '```json\n{"answer":"example"}\n```';
+    expect(cleanMentorText(codeBlock)).toBe(codeBlock);
+  });
+
+  it.each([
+    ["general knowledge", "What is the difference between weather and climate?", "Weather describes short-term conditions; climate is the long-term pattern."],
+    ["casual conversation", "Hey, how are you?", "Doing well, thanks for asking. What would you like to chat about?"],
+    ["programming", "What does a TypeScript interface do?", "An interface describes the shape of an object so TypeScript can check how it is used."],
+    ["repository architecture", "How is this repository organized?", "The client handles the UI, while the server exposes the API."],
+    ["long Markdown", "Explain the request flow.", "## Request flow\n\n1. The browser sends a request.\n2. **Express** validates it.\n\n```ts\napp.use(router);\n```\n\n- The route returns a response."],
+  ])("returns a clean %s answer", async (_category, question, answer) => {
+    vi.mocked(chat).mockResolvedValueOnce({
+      answer,
+      evidence: [],
+      diagram: null,
+    });
+
+    const reply = await handleLearnMessage("sess-m01", question, DIGEST);
+    expect(reply.content).toBe(answer);
+    expect(reply.content).not.toContain('"answer"');
+
+    const [messages, options] = vi.mocked(chat).mock.calls.at(-1) ?? [];
+    expect(options).toMatchObject({ responseFormat: "mentor" });
+    expect(messages?.[0]?.content).toContain("general knowledge");
+  });
+
+  it("normalizes the provider's raw answer property before persisting it", async () => {
+    vi.mocked(chat).mockResolvedValueOnce({
+      answer: '"answer": "## Architecture Overview\\n\\nThe client and server communicate through the API."',
+      evidence: [],
+      diagram: null,
+    });
+
+    const reply = await handleLearnMessage("sess-m01", "Describe the architecture.", DIGEST);
+    expect(reply.content).toBe("## Architecture Overview\n\nThe client and server communicate through the API.");
   });
 
   it("returns a mentor reply with answer, evidence, and mentor_state=LEARN", async () => {

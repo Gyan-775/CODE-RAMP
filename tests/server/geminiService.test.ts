@@ -155,6 +155,18 @@ describe("geminiChat — successful responses", () => {
     expect(result.value).toBe(42);
   });
 
+  it("accepts plain-text Mentor output without retrying for JSON", async () => {
+    const markdown = "## Request flow\n\nThe browser sends a request to the API.";
+    mockSendMessage.mockResolvedValue(makeGeminiResponse(markdown));
+
+    await expect(geminiChat(VALID_MESSAGES, { responseFormat: "mentor" })).resolves.toEqual({
+      answer: markdown,
+      evidence: [],
+      diagram: null,
+    });
+    expect(mockSendMessage).toHaveBeenCalledTimes(1);
+  });
+
   it("passes the system instruction from messages", async () => {
     mockSendMessage.mockResolvedValue(makeGeminiResponse('{"ok":true}'));
 

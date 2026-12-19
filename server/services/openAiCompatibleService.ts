@@ -94,7 +94,18 @@ export function createCompatibleChat(config: CompatibleConfig) {
       if (typeof content !== "string" || !content.trim()) {
         throw new ProviderError("Provider returned an invalid response.", config.provider, "invalid_response");
       }
-      return extractJson(content, config.provider) as T;
+      try {
+        return extractJson(content, config.provider) as T;
+      } catch (error) {
+        if (opts.responseFormat === "mentor") {
+          return {
+            answer: content.trim(),
+            evidence: [],
+            diagram: null,
+          } as T;
+        }
+        throw error;
+      }
     } catch (error) {
       if (error instanceof ProviderError) throw error;
       if (error instanceof Error && error.name === "AbortError") {

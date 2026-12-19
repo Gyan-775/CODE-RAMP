@@ -195,10 +195,19 @@ describe("buildSetupPrompt", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe("buildMentorReplyPrompt", () => {
-  it("contains grounding rules and schema", () => {
-    assertGroundingRules(
-      buildMentorReplyPrompt(SAMPLE_DIGEST, "What does the auth middleware do?"),
-    );
+  it("supports friendly general conversation while grounding repository claims", () => {
+    const messages = buildMentorReplyPrompt(SAMPLE_DIGEST, "What does the auth middleware do?");
+    const system = messages.find((message) => message.role === "system");
+    const content = typeof system?.content === "string" ? system.content : "";
+
+    expect(content).toContain("friendly, knowledgeable AI assistant");
+    expect(content).toContain("general knowledge");
+    expect(content).toContain("career and productivity");
+    expect(content).toContain("For repository-specific questions");
+    expect(content).toContain("be clear when uncertain");
+    expect(content).toContain("valid JSON object");
+    expect(content).toContain("FILE TREE");
+    expect(content).not.toContain("Answer ONLY from the provided repository context");
   });
 
   it("includes the developer's question in the user message", () => {

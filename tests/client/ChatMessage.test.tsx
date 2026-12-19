@@ -30,6 +30,64 @@ describe("ChatMessage", () => {
     expect(screen.getByText(/auth middleware validates JWTs/)).toBeDefined();
   });
 
+  it("renders only the answer from a JSON-property response fragment", () => {
+    render(
+      <ChatMessage
+        message={{
+          ...BASE_MESSAGE,
+          content: '"answer": "## Architecture Overview\\n\\nThe client calls the server API."',
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Architecture Overview" })).toBeDefined();
+    expect(screen.getByText("The client calls the server API.")).toBeDefined();
+    expect(screen.queryByText(/"answer"/)).toBeNull();
+  });
+
+  it.each(["response", "content", "text"])("unwraps the %s field from an assistant envelope", (field) => {
+    render(
+      <ChatMessage
+        message={{
+          ...BASE_MESSAGE,
+          content: JSON.stringify({ [field]: "A concise, friendly reply." }),
+        }}
+      />,
+    );
+
+    expect(screen.getByText("A concise, friendly reply.")).toBeDefined();
+    expect(screen.queryByText(new RegExp(`"${field}"`))).toBeNull();
+  });
+
+  it("preserves Markdown paragraphs, lists, and actual code blocks", () => {
+    render(
+      <ChatMessage
+        message={{
+          ...BASE_MESSAGE,
+          content: "## Request flow\n\nA short explanation.\n\n- First step\n- Second step\n\n```ts\nconst ready = true;\n```",
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Request flow" })).toBeDefined();
+    expect(screen.getByText("First step")).toBeDefined();
+    expect(screen.getByText("Second step")).toBeDefined();
+    expect(screen.getByText("const")).toBeDefined();
+  });
+
+  it("keeps the reveal cursor on an active response without inventing citations", () => {
+    render(
+      <ChatMessage
+        message={{ ...BASE_MESSAGE, content: "A friendly general answer." }}
+        streaming
+      />,
+    );
+
+    expect(screen.getByLabelText("Streaming")).toBeDefined();
+    expect(screen.getByText("A friendly general answer.")).toBeDefined();
+    expect(screen.queryByText("4 sources")).toBeNull();
+  });
+
   it("renders user message with correct alignment marker", () => {
     const userMsg: StoredMessage = { ...BASE_MESSAGE, id: 2, role: "user", content: "Hello mentor" };
     render(<ChatMessage message={userMsg} />);

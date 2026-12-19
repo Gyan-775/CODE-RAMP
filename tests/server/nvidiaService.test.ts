@@ -84,6 +84,23 @@ describe("nvidiaService", () => {
       diagram: null,
     });
   });
+
+  it("accepts plain-text mentor responses when the structured envelope is omitted", async () => {
+    process.env["NVIDIA_API_KEY"] = "test-key";
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      choices: [{ message: { content: "## Architecture\n\nThe client communicates with the API." } }],
+    }), { status: 200 }));
+
+    await expect(nvidiaChat<{ answer: string }>(
+      [{ role: "user", content: "Explain the architecture." }],
+      { responseFormat: "mentor" },
+    )).resolves.toEqual({
+      answer: "## Architecture\n\nThe client communicates with the API.",
+      evidence: [],
+      diagram: null,
+    });
+  });
+
   it("rejects reasoning-only responses without exposing reasoning content", async () => {
     process.env["NVIDIA_API_KEY"] = "test-key";
     globalThis.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({

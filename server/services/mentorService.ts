@@ -32,6 +32,7 @@ import {
   buildAnswerEvaluationPrompt,
   TOKEN_BUDGETS,
 } from "./promptLibrary.js";
+import { parseMentorEnvelope } from "../../shared/src/mentorResponse.js";
 import {
   initConceptsForSession,
   getNextConceptToCheck,
@@ -84,69 +85,26 @@ export interface EvaluationReply {
   mentor_state: "CHECK";
 }
 
-function parseEmbeddedMentorResponse(answer: unknown): {
-  content: string;
-  evidence?: Array<{ file: string; symbol?: string | null; reason: string }>;
-  diagram?: string | null;
-} | null {
-  if (typeof answer !== "string") {
-    return null;
-  }
-
-  const trimmed = answer.trim();
-  if (!trimmed || (!trimmed.startsWith("{") && !trimmed.startsWith("```"))) return null;
-
-  try {
-    const source = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-    const nested = JSON.parse(source) as {
-      answer?: unknown;
-      evidence?: Array<{ file: string; symbol?: string | null; reason: string }>;
-      sources?: Array<{ file: string; symbol?: string | null; reason: string }>;
-      diagram?: string | null;
-    };
-    if (nested && typeof nested.answer === "string" && nested.answer.trim()) {
-      return {
-        content: nested.answer.trim(),
-        ...((nested.sources ?? nested.evidence) ? { evidence: nested.sources ?? nested.evidence } : {}),
-        ...(nested.diagram !== undefined ? { diagram: nested.diagram } : {}),
-      };
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function normalizeMentorAnswer(answer: unknown): string {
-  if (typeof answer !== "string") {
-    return "I could not determine an answer from the repository context.";
-  }
-  const source = parseEmbeddedMentorResponse(answer)?.content ?? answer;
-  return cleanMentorText(source);
-}
-
 export function cleanMentorText(text: string): string {
-  let cleaned = text
-    .replace(/\\r\\n|\\n/g, "\n")
-    .replace(/\\r/g, "\n")
-    .replace(/\\t/g, " ")
-    .replace(/\\"/g, "\"")
-    .replace(/\\\\/g, "\\");
+  return parseMentorEnvelope(text)?.answer.trim() ?? text.trim();
+}
 
-  const leakedMetadata = cleaned.search(/\n?\s*["']?(?:evidence|diagram)["']?\s*:/i);
-  if (leakedMetadata >= 0) cleaned = cleaned.slice(0, leakedMetadata);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-  cleaned = cleaned
-    .replace(/^\s*```(?:markdown|text)?\s*/i, "")
-    .replace(/\s*```\s*$/i, "")
-    .replace(/^\s*\|?\s*:?-{3,}(?:\s*\|\s*:?-{3,})+\s*\|?\s*\n?/i, "")
-    .replace(/^\s*[{[]\s*/, "")
-    .replace(/\s*[,}]\s*$/, "")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-
-  return cleaned || "I could not determine an answer from the repository context.";
+function normalizeEvidence(value: unknown): MentorReply["evidence"] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!isRecord(item) || typeof item.file !== "string" || typeof item.reason !== "string") {
+      return [];
+    }
+    return [{
+      file: item.file,
+      symbol: typeof item.symbol === "string" ? item.symbol : null,
+      reason: item.reason,
+    }];
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -179,21 +137,26 @@ export async function handleLearnMessage(
     history,
   );
 
-  const raw = await chat<{
-    answer?: string;
-    evidence?: Array<{ file: string; symbol?: string | null; reason: string }>;
-    sources?: Array<{ file: string; symbol?: string | null; reason: string }>;
-    diagram?: string | null;
-  }>(messages, { maxNewTokens: TOKEN_BUDGETS.mentorReply });
-
-  const embedded = parseEmbeddedMentorResponse(raw.answer);
-  const content = embedded?.content ?? normalizeMentorAnswer(raw.answer);
-  const evidence = (raw.sources ?? raw.evidence ?? embedded?.evidence ?? []).map((e) => ({
-    file: e.file,
-    symbol: e.symbol ?? null,
-    reason: e.reason,
-  }));
-  const diagram = raw.diagram ?? embedded?.diagram ?? null;
+  const raw = await chat<unknown>(messages, {
+    maxNewTokens: TOKEN_BUDGETS.mentorReply,
+    responseFormat: "mentor",
+  });
+  const root = isRecord(raw) ? raw : {};
+  const rawAnswer = [root.answer, root.response, root.content, root.text]
+    .find((value): value is string => typeof value === "string" && Boolean(value.trim()));
+  const embedded = typeof rawAnswer === "string"
+    ? parseMentorEnvelope(rawAnswer)
+    : parseMentorEnvelope(JSON.stringify(raw));
+  const answer = embedded?.answer ?? rawAnswer;
+  if (typeof answer !== "string" || !answer.trim()) {
+    throw new Error("The AI provider returned no assistant answer.");
+  }
+  const content = cleanMentorText(answer);
+  const evidence = normalizeEvidence(
+    embedded?.sources ?? embedded?.evidence ?? root.sources ?? root.evidence,
+  );
+  const diagramValue = embedded?.diagram ?? root.diagram;
+  const diagram = typeof diagramValue === "string" ? diagramValue : null;
 
   // Persist user message
   insertMentorMessage({

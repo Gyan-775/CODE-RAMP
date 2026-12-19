@@ -246,6 +246,14 @@ export async function chat<T = unknown>(
   try {
     return extractJson(rawContent) as T;
   } catch {
+    if (opts.responseFormat === "mentor") {
+      return {
+        answer: rawContent.trim(),
+        evidence: [],
+        diagram: null,
+      } as T;
+    }
+
     // Attempt 2: retry with stricter instruction appended
     const stricterMessages: ChatMessage[] = [
       ...messages,

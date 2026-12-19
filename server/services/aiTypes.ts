@@ -9,6 +9,7 @@ export interface ChatOptions {
   cacheKey?: string;
   cacheTtlMs?: number;
   temperature?: number;
+  responseFormat?: "mentor";
 }
 
 export type ProviderErrorKind =
