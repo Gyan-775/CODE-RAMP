@@ -239,15 +239,49 @@ describe("fetchRepoData", () => {
     else process.env["GITHUB_TOKEN"] = previous;
   });
 
-  it("distinguishes invalid credentials from rate limits", async () => {
+  it("retries public repository requests without an invalid configured token", async () => {
+    const previous = process.env["GITHUB_TOKEN"];
     process.env["GITHUB_TOKEN"] = "invalid-token";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mockFetch
+      .mockResolvedValueOnce(makeErrorResponse(401))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_META))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_TREE))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_README))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_PKG));
+
+    try {
+      const data = await fetchRepoData("expressjs", "express");
+      expect(data.owner).toBe("expressjs");
+      expect(mockFetch).toHaveBeenCalledTimes(5);
+      expect(mockFetch.mock.calls[0]?.[1]?.headers).toMatchObject({
+        Authorization: "Bearer invalid-token",
+      });
+      for (const [, init] of mockFetch.mock.calls.slice(1)) {
+        expect(init.headers).not.toHaveProperty("Authorization");
+      }
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+      if (previous === undefined) delete process.env["GITHUB_TOKEN"];
+      else process.env["GITHUB_TOKEN"] = previous;
+    }
+  });
+
+  it("reports an authentication error when GitHub rejects an unauthenticated request", async () => {
+    const previous = process.env["GITHUB_TOKEN"];
+    delete process.env["GITHUB_TOKEN"];
     mockFetch.mockResolvedValueOnce(makeErrorResponse(401));
 
-    await expect(fetchRepoData("some", "repo")).rejects.toMatchObject({
-      kind: "authentication",
-      statusCode: 502,
-    });
-    delete process.env["GITHUB_TOKEN"];
+    try {
+      await expect(fetchRepoData("some", "repo")).rejects.toMatchObject({
+        kind: "authentication",
+        statusCode: 502,
+      });
+    } finally {
+      if (previous === undefined) delete process.env["GITHUB_TOKEN"];
+      else process.env["GITHUB_TOKEN"] = previous;
+    }
   });
 
   it("distinguishes secondary limits and exposes safe retry timing", async () => {

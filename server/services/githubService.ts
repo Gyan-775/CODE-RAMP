@@ -15,6 +15,7 @@ const MAX_TREE_ENTRIES = 200;
 const MAX_README_CHARS = 3000;
 const GITHUB_TIMEOUT_MS = 15_000;
 const REPO_CACHE_TTL_MS = 60_000;
+let configuredTokenRejected = false;
 
 /** Config filenames to look for in the repository root */
 const CONFIG_FILENAMES = [
@@ -57,25 +58,28 @@ export class GitHubServiceError extends Error {
 // Internal helpers
 // -----------------------------------------------------------------------------
 
-function buildHeaders(): Record<string, string> {
+function buildHeaders(includeToken = true): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "CodeRamp/1.0",
   };
   const token = process.env["GITHUB_TOKEN"];
-  if (token) {
+  if (includeToken && token && !configuredTokenRejected) {
     headers["Authorization"] = ["Bearer", token].join(" ");
   }
   return headers;
 }
 
-async function ghFetch(url: string): Promise<Response> {
+async function ghFetch(url: string, allowUnauthenticatedRetry = true): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), GITHUB_TIMEOUT_MS);
+  const sentToken = allowUnauthenticatedRetry &&
+    Boolean(process.env["GITHUB_TOKEN"]) &&
+    !configuredTokenRejected;
   let res: Response;
   try {
-    res = await fetch(url, { headers: buildHeaders(), signal: controller.signal });
+    res = await fetch(url, { headers: buildHeaders(sentToken), signal: controller.signal });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
       throw new GitHubServiceError("GitHub request timed out.", 504, "timeout");
@@ -85,6 +89,14 @@ async function ghFetch(url: string): Promise<Response> {
     clearTimeout(timeout);
   }
   if (!res.ok) {
+    if (res.status === 401 && sentToken) {
+      if (!configuredTokenRejected) {
+        console.warn("[GitHub] Configured token was rejected; retrying public repository requests without authentication.");
+      }
+      configuredTokenRejected = true;
+      return ghFetch(url, false);
+    }
+
     const remaining = res.headers.get("x-ratelimit-remaining");
     const retryAfterHeader = res.headers.get("retry-after");
     const resetHeader = res.headers.get("x-ratelimit-reset");
@@ -100,7 +112,7 @@ async function ghFetch(url: string): Promise<Response> {
 
     if (res.status === 401) {
       throw new GitHubServiceError(
-        "GitHub credentials are invalid. Check GITHUB_TOKEN.",
+        "GitHub rejected the request. Verify that the repository is public and check GITHUB_TOKEN if configured.",
         502,
         "authentication",
       );
@@ -147,6 +159,7 @@ const repoCache = new Map<string, { expiresAt: number; data: RepoData }>();
 
 export function clearGitHubCache(): void {
   repoCache.clear();
+  configuredTokenRejected = false;
 }
 
 /** Fetch and base64-decode a file's content from the GitHub contents API */

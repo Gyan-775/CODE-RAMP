@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTerminal, faPlus, faArrowRight, faTrash, faCheck, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { useSessionContext } from "../context/SessionContext.js";
@@ -7,6 +8,8 @@ import { ChatMessage } from "../components/ChatMessage.js";
 import type { Evidence, StoredMessage } from "../types/index.js";
 
 export function MentorPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const { session, analysis } = useSessionContext();
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [input, setInput] = useState("");
@@ -19,6 +22,17 @@ export function MentorPage() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyReloadKey, setHistoryReloadKey] = useState(0);
   const [failedMessage, setFailedMessage] = useState<string | null>(null);
+
+  const navigationState = typeof location.state === "object" && location.state !== null
+    ? location.state as { mentorPrompt?: unknown }
+    : null;
+  const mentorPrompt = typeof navigationState?.mentorPrompt === "string" ? navigationState.mentorPrompt : null;
+
+  useEffect(() => {
+    if (!mentorPrompt?.trim()) return;
+    setInput(mentorPrompt);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, mentorPrompt, navigate]);
 
   useEffect(() => {
     if (!session) return;

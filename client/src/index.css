@@ -383,3 +383,35 @@ kbd{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--subtle)}
   .page,.page-narrow{width:calc(100% - 32px);padding-top:24px}.topbar{padding:0 8px}.topbar-reanalyze,.topbar-share,.breadcrumb span:not(:last-child),.breadcrumb b{display:none}.topbar-actions{gap:4px}.topbar-actions .primary span{display:none}
   .page-header{flex-direction:column}.page-title{font-size:22px}.stat-strip{grid-template-columns:repeat(2,1fr)}.import-aside,.overview-rail,.roadmap-rail,.readiness-grid,.contribution-rail{grid-template-columns:1fr}.import-fields{grid-template-columns:1fr}.sample-row{grid-template-columns:36px 1fr auto}.sample-lang{display:none}.overview-grid{grid-template-columns:1fr}.architecture-map{grid-template-columns:1fr}.architecture-notes{grid-template-columns:1fr}.repo-meta{gap:8px 12px}.repo-tabs{overflow-x:auto}.starter-grid{grid-template-columns:1fr}.knowledge-canvas{grid-template-columns:1fr}.canvas-arrow{transform:rotate(90deg)}.module-heading{flex-direction:column}.contribution-steps{grid-template-columns:repeat(4,140px);overflow-x:auto}.finding-drawer{width:100%}.readiness-hero{align-items:flex-start;flex-direction:column}.header-actions{width:100%}.header-actions .button{flex:1}
 }
+
+.roadmap-quiz{margin-bottom:20px;overflow:hidden}
+.roadmap-quiz .card-header{align-items:center}
+.roadmap-quiz .card-header>div{min-width:0}
+.roadmap-quiz .card-header p{margin:4px 0 0;color:var(--subtle);font-size:11.5px}
+.roadmap-quiz-body{display:flex;flex-direction:column;gap:14px}
+.roadmap-quiz-question{border-left:2px solid var(--signal);padding:2px 0 2px 14px}
+.roadmap-quiz-question>span{color:var(--signal);font-family:"JetBrains Mono",monospace;font-size:10px}
+.roadmap-quiz-question p{margin:7px 0 0;color:var(--text);font-size:13px;line-height:1.6}
+.roadmap-quiz-answer{width:100%;min-height:84px;resize:vertical;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:11px 12px;color:var(--text);font:inherit;font-size:12.5px;line-height:1.5}
+.roadmap-quiz-answer:focus{outline:1px solid var(--signal);border-color:var(--signal)}
+.roadmap-quiz-answer::placeholder{color:var(--subtle)}
+.roadmap-quiz-actions{display:flex;flex-wrap:wrap;gap:8px}
+.roadmap-quiz-feedback{border:1px solid var(--line);border-radius:6px;background:var(--raised);padding:12px}
+.roadmap-quiz-feedback.correct{border-color:color-mix(in srgb,var(--signal) 45%,var(--line))}
+.roadmap-quiz-feedback.review{border-color:color-mix(in srgb,var(--amber) 45%,var(--line))}
+.roadmap-quiz-feedback b{font-size:12px}
+.roadmap-quiz-feedback p{margin:6px 0;color:var(--muted);font-size:12px;line-height:1.6}
+.roadmap-quiz-feedback span,.roadmap-quiz-status{color:var(--subtle);font-size:11px}
+.roadmap-quiz-error{margin:12px 20px 0;color:var(--rose);font-size:12px}
+.roadmap-quiz-complete{display:flex;align-items:flex-start;gap:10px;color:var(--signal)}
+.roadmap-quiz-complete p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.6}
+.roadmap-quiz-status{margin:0 20px 16px}
+
+@media(max-width:720px){
+  .roadmap-quiz .card-header{align-items:stretch;flex-direction:column}
+  .roadmap-quiz .card-header .button{width:100%}
+  .roadmap-quiz-actions .button{flex:1 1 100%}
+  .roadmap-page .module-card{grid-template-columns:40px minmax(0,1fr)}
+  .roadmap-page .module-timeline span{width:32px;height:40px}
+  .roadmap-page .module-content{min-width:0;padding:12px}
+}
