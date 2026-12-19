@@ -148,7 +148,7 @@ export function ChatMessage({ message, evidence = [], streaming = false, toolsSt
               return (
                 <div className="mentor-code-block">
                   <div className="mentor-code-header">
-                    <span>{language === "text" ? "script.js" : language}</span>
+                    <span>{language === "text" ? "Code snippet" : language}</span>
                     <div>
                       <button type="button" onClick={() => void navigator.clipboard?.writeText(code)}>
                         <FontAwesomeIcon icon={faCopy} /> Copy

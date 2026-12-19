@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faTerminal, faPlus, faBookmark, faArrowRight, faTrash, faCheck, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { faTerminal, faPlus, faArrowRight, faTrash, faCheck, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { useSessionContext } from "../context/SessionContext.js";
 import { sendMentorMessage, getMentorHistory, clearMentorHistory } from "../api/client.js";
 import { ChatMessage } from "../components/ChatMessage.js";
@@ -115,9 +115,24 @@ export function MentorPage() {
 
   const starters: Array<[string, string]> = [
     ["Architecture", "How do the entry points connect to each other?"],
-    ["Data flow", "Where do the 48 movie entries become card elements?"],
-    ["Conventions", "What patterns should I follow when editing script.js?"],
+    ["Data flow", "How does data move through this repository?"],
+    ["Conventions", "Which conventions should I follow when editing this codebase?"],
   ];
+  const referencedFiles = new Map<string, number>();
+  for (const message of messages) {
+    if (message.role !== "assistant" || !message.evidence) continue;
+    try {
+      const evidence = JSON.parse(message.evidence) as Evidence[];
+      if (!Array.isArray(evidence)) continue;
+      for (const source of evidence) {
+        if (typeof source.file === "string") {
+          referencedFiles.set(source.file, (referencedFiles.get(source.file) ?? 0) + 1);
+        }
+      }
+    } catch {
+      // Older history may contain malformed evidence; keep rendering the answer.
+    }
+  }
 
   return (
     <div className="mentor-layout">
@@ -227,7 +242,7 @@ export function MentorPage() {
           <div className="composer-footer">
             <div className="composer-left">
               <button type="button" className="composer-file-button">@ File</button>
-              <span className="context-chip">Repo context · 4 files</span>
+              <span className="context-chip">Repo context · {analysis?.importantFiles.length ?? 0} files</span>
             </div>
             <button
               type="button"
@@ -241,35 +256,30 @@ export function MentorPage() {
             </button>
           </div>
         </div>
-        <p className="composer-citation">Answers cite files from commit <span className="mono">a3f91c2</span>. Verify before shipping.</p>
+        <p className="composer-citation">Answers cite repository evidence when available. Verify before shipping.</p>
       </section>
 
       <aside className="mentor-context">
         <section className="context-section">
-          <h2>Checkpoint</h2>
-          <p>Ask 3 questions to unlock Knowledge map</p>
-          <div className="checkpoint-progress"><i /><i /><i /></div>
-          <span className="mono">1 / 3</span>
+          <h2>Conversation</h2>
+          <p>{messages.length} saved messages</p>
         </section>
         <section className="context-section">
-          <h2>In this answer</h2>
-          <div className="mentor-answer-outline">
-            <button className="active"><i /><span>Data path</span></button>
-            <button><i /><span>Key files</span></button>
-            <button><i /><span>Recommendations</span></button>
-          </div>
+          <h2>Repository overview</h2>
+          <p>{analysis?.architecture.summary || "Repository context is unavailable."}</p>
         </section>
         <section className="context-section">
-          <h2>Files referenced</h2>
+          <h2>Files cited in answers</h2>
           <div className="reference-list">
-            <button><code>script.js</code><b className="mono">4</b></button>
-            <button><code>index.html</code><b className="mono">2</b></button>
-            <button><code>style.css</code><b className="mono">1</b></button>
+            {Array.from(referencedFiles.entries()).map(([file, count]) => (
+              <div key={file}><code>{file}</code><b className="mono">{count}</b></div>
+            ))}
+            {referencedFiles.size === 0 && <p>No file citations yet.</p>}
           </div>
         </section>
         <section className="context-section">
           <h2>Saved answers</h2>
-          <button className="saved-answer"><FontAwesomeIcon icon={faBookmark} /><span>How filtering updates the cards</span></button>
+          <p>Saved answers are not available for this session.</p>
         </section>
       </aside>
     </div>

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faBell, faChevronDown, faCircleCheck, faGear, faLock,
+  faBell, faChevronDown, faCircleCheck, faGear,
   faMagnifyingGlass, faPlus, faRotate, faShareNodes, faArrowRight,
   faBars, faXmark, faSun, faMoon, faDesktop,
   faCodeBranch, faClockRotateLeft,
@@ -28,11 +28,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [paletteQuery, setPaletteQuery] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
-  const { analysis, session } = useSessionContext();
+  const { analysis } = useSessionContext();
   const { theme, setTheme } = useTheme();
-  const repoName = analysis?.repo.name ?? "universe-flix";
-  const owner = analysis?.repo.owner ?? "Gyan-775";
-  const activeIndex = Math.max(0, WORKSPACE_STEPS.findIndex((step) => step.path === location.pathname));
+  const repository = analysis?.repo;
+  const repoLabel = repository ? `${repository.owner}/${repository.name}` : null;
+  const currentStep = WORKSPACE_STEPS.findIndex((step) => step.path === location.pathname);
+  const activeIndex = Math.max(0, currentStep);
+  const pageLabel = WORKSPACE_STEPS[currentStep]?.label ?? "Import repository";
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -50,22 +52,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     setMobileOpen(false);
   }, [location.pathname]);
 
-  useEffect(() => {
-    let frame = 0;
-    const updateCursor = (event: PointerEvent) => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        document.documentElement.style.setProperty("--cursor-x", `${event.clientX}px`);
-        document.documentElement.style.setProperty("--cursor-y", `${event.clientY}px`);
-      });
-    };
-    window.addEventListener("pointermove", updateCursor, { passive: true });
-    return () => {
-      window.removeEventListener("pointermove", updateCursor);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, []);
-
   const commands = [
     { label: "New analysis", path: "/" },
     { label: "Understand codebase", path: "/dashboard" },
@@ -80,7 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
       <div className="app-ambient" aria-hidden="true">
-        <div className="ambient-crosshair" />
+        <div className="ambient-focus" />
         <div className="ambient-track"><i /><i /><i /></div>
       </div>
       {mobileOpen && <button className="app-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}
@@ -89,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="workspace-mark">C</div>
           <div className="min-w-0 flex-1">
             <div className="workspace-name">CodeRamp</div>
-            <div className="workspace-user">Gyan&apos;s workspace</div>
+            <div className="workspace-user">Workspace</div>
           </div>
           <FontAwesomeIcon icon={faChevronDown} />
         </div>
@@ -103,49 +89,43 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="sidebar-section">
             <div className="sidebar-label">Workspace</div>
             <NavLink to="/" className="sidebar-row"><FontAwesomeIcon icon={faPlus} /><span>New analysis</span></NavLink>
-            <NavLink to="/dashboard" className="sidebar-row"><FontAwesomeIcon icon={faGithub} /><span>Repositories</span><b className="mono">4</b></NavLink>
+            <NavLink to="/dashboard" className="sidebar-row"><FontAwesomeIcon icon={faGithub} /><span>Repositories</span></NavLink>
             <NavLink to="/roadmap" className="sidebar-row"><FontAwesomeIcon icon={faClockRotateLeft} /><span>Activity</span></NavLink>
           </div>
 
           <div className="sidebar-section repo-section">
-            <div className="sidebar-label repo-label"><span>{repoName}</span><b className="mono">{activeIndex + 1}/7</b></div>
-            {WORKSPACE_STEPS.map((step, index) => {
-              const disabled = !analysis && index > 0;
-              const done = !!analysis && index < activeIndex;
-              const current = index === activeIndex;
-              return (
-                <NavLink
-                  key={step.path}
-                  to={step.path}
-                  className={`step-row ${current ? "step-current" : ""} ${disabled ? "step-disabled" : ""}`}
-                  aria-disabled={disabled}
-                  onClick={(event) => disabled && event.preventDefault()}
-                >
-                  {done ? (
-                    <FontAwesomeIcon className="step-done" icon={faCircleCheck} />
-                  ) : disabled ? (
-                    <FontAwesomeIcon className="step-lock" icon={faLock} />
-                  ) : current ? (
-                    <span className="step-ring step-ring-current" />
-                  ) : (
-                    <FontAwesomeIcon className="step-open" icon={faCircle} />
-                  )}
-                  <span>{step.label}</span>
-                  {step.warning && <i className="step-warning" />}
-                </NavLink>
-              );
-            })}
+            {analysis ? (
+              <>
+                <div className="sidebar-label repo-label"><span>{repository?.name}</span><b className="mono">{activeIndex + 1}/7</b></div>
+                {WORKSPACE_STEPS.map((step, index) => {
+                  const done = index < activeIndex;
+                  const current = currentStep === index;
+                  return (
+                    <NavLink
+                      key={step.path}
+                      to={step.path}
+                      className={`step-row ${current ? "step-current" : ""}`}
+                    >
+                      {done ? (
+                        <FontAwesomeIcon className="step-done" icon={faCircleCheck} />
+                      ) : current ? (
+                        <span className="step-ring step-ring-current" />
+                      ) : (
+                        <FontAwesomeIcon className="step-open" icon={faCircle} />
+                      )}
+                      <span>{step.label}</span>
+                      {step.warning && <i className="step-warning" />}
+                    </NavLink>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                <div className="sidebar-label">No repository selected</div>
+                <NavLink to="/" className="sidebar-row"><FontAwesomeIcon icon={faPlus} /><span>Import repository</span></NavLink>
+              </>
+            )}
           </div>
-          {location.pathname === "/mentor" && (
-            <div className="sidebar-section mentor-thread-list">
-              <div className="sidebar-label">
-                <span>Mentor threads</span>
-                <button className="sidebar-thread-add" aria-label="New mentor thread"><FontAwesomeIcon icon={faPlus} /></button>
-              </div>
-              <button className="mentor-thread-row current"><b>Universe-Flix review</b><span className="mono">Today · 4 messages</span></button>
-              <button className="mentor-thread-row"><b>Entry-point tracing</b><span className="mono">Yesterday · 8 messages</span></button>
-            </div>
-          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -157,10 +137,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button className={theme === "system" ? "active" : ""} onClick={() => setTheme("system")} title="System"><FontAwesomeIcon icon={faDesktop} /></button>
             </div>
           </div>
-          <div className="user-row">
-            <div className="avatar">G</div>
-            <div className="min-w-0 flex-1"><b>Gyan</b><span>Free plan</span></div>
-          </div>
         </div>
       </aside>
 
@@ -169,37 +145,54 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="topbar-left">
             <button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><FontAwesomeIcon icon={faBars} /></button>
             <div className="breadcrumb">
-              <span>Gyan&apos;s workspace</span><b>/</b>
-              {location.pathname === "/mentor" ? (
+              <span>Workspace</span><b>/</b>
+              {repoLabel && location.pathname === "/mentor" ? (
                 <>
-                  <strong>{repoName}</strong><b>/</b><span>Mentor</span>
+                  <strong>{repoLabel}</strong><b>/</b><span>Mentor</span>
+                </>
+              ) : repoLabel ? (
+                <>
+                  <strong>{repoLabel}</strong><b>/</b><span>{pageLabel}</span>
                 </>
               ) : (
-                <>
-                  <span>{owner}</span><b>/</b><strong>{repoName}</strong>
-                </>
+                <strong>{location.pathname === "/" ? "Import repository" : "No repository selected"}</strong>
               )}
             </div>
           </div>
           <div className="topbar-actions">
-            {location.pathname === "/mentor" ? (
+            {analysis && location.pathname === "/mentor" ? (
               <>
-                <span className="status-pill sky mentor-grounded"><i />Grounded in 14 files</span>
+                <span className="status-pill sky mentor-grounded"><i />Grounded in {analysis.importantFiles.length} classified files</span>
                 <button className="button ghost topbar-reanalyze"><span>Save thread</span></button>
                 <button className="button secondary topbar-share"><span>Export</span></button>
                 <button className="button primary" onClick={() => navigate("/mentor")}><FontAwesomeIcon icon={faPlus} /><span>New thread</span></button>
               </>
-            ) : (
+            ) : analysis ? (
               <>
                 <button className="button ghost topbar-reanalyze"><FontAwesomeIcon icon={faRotate} /><span>Re-analyze</span></button>
                 <button className="button secondary topbar-share"><FontAwesomeIcon icon={faShareNodes} /><span>Share</span></button>
                 <button className="button primary" onClick={() => navigate("/mentor")}><span>Start learning</span><FontAwesomeIcon icon={faArrowRight} /></button>
               </>
+            ) : location.pathname !== "/" ? (
+              <button className="button primary" onClick={() => navigate("/")}>Import repository</button>
+            ) : null}
+            {analysis && (
+              <button className="icon-button unread" aria-label="Notifications"><FontAwesomeIcon icon={faBell} /><i /></button>
             )}
-            <button className="icon-button unread" aria-label="Notifications"><FontAwesomeIcon icon={faBell} /><i /></button>
           </div>
         </header>
-        <main className="app-content">{children}</main>
+        <main className="app-content">
+          {analysis || location.pathname === "/" ? children : (
+            <div className="page">
+              <div className="empty-state card">
+                <div className="empty-icon"><FontAwesomeIcon icon={faGithub} /></div>
+                <h3>No repository selected</h3>
+                <p>Import a repository to explore its codebase and start learning.</p>
+                <button className="button primary" onClick={() => navigate("/")}>Import repository</button>
+              </div>
+            </div>
+          )}
+        </main>
       </div>
 
       {paletteOpen && (

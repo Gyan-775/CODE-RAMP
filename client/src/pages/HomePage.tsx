@@ -10,7 +10,7 @@ const URL_PATTERN = /^(https?:\/\/)?(www\.)?github\.com\/[\w.-]+\/[\w.-]+\/?$/;
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { setAnalysis, setSession, clearSession } = useSessionContext();
+  const { analysis, setAnalysis, setSession, clearSession } = useSessionContext();
   const [url, setUrl] = useState("");
   const [depth, setDepth] = useState("Standard");
   const [loading, setLoading] = useState(false);
@@ -19,11 +19,12 @@ export function HomePage() {
   const valid = URL_PATTERN.test(normalized);
   const match = normalized.match(/github\.com\/([\w.-]+)\/([\w.-]+)/i);
 
-  async function handleAnalyze(demo = false) {
-    if (!demo && !valid) return;
+  async function handleAnalyze(demo = false, repositoryUrl = normalized) {
+    const urlToAnalyze = repositoryUrl.trim();
+    if (!demo && !URL_PATTERN.test(urlToAnalyze)) return;
     setLoading(true); setError(null); clearSession();
     try {
-      const result = demo ? await analyzeDemo() : await analyzeRepo(normalized);
+      const result = demo ? await analyzeDemo() : await analyzeRepo(urlToAnalyze);
       setAnalysis(result);
       setSession({ id: result.sessionId, repository_id: result.repoId, created_at: Date.now(), updated_at: Date.now(), mentor_state: "LEARN", overall_status: "LEARNING" });
       navigate("/dashboard");
@@ -44,23 +45,14 @@ export function HomePage() {
       <span className="sr-only">Learn the codebase. Prove you understand it. Ship safely.</span>
       <div className="page-header">
         <div><h1 className="page-title">Import a repository</h1><p className="page-subtitle">Turn unfamiliar source code into a guided path from first read to contribution.</p></div>
-        <div className="system-status"><i /><div><span>All systems normal</span><b className="mono">avg. 38s / analysis</b></div></div>
+        <div className="system-status"><div><span>Public GitHub repositories</span><b className="mono">Select a repository to begin</b></div></div>
       </div>
 
       {loading ? (
         <div className="card analysis-card">
-          <div className="card-header"><h2 className="card-title">Analyzing repository</h2><span className="mono">00:14</span></div>
-          <div className="analysis-grid">
-            <div className="pipeline">
-              {[["Clone & index","done"],["Map architecture","current"],["Security preflight","pending"],["Build learning path","pending"]].map(([label,status]) => (
-                <div className={`pipeline-row ${status}`} key={label}><span className={`pipeline-icon ${status}`}>{status === "done" ? "✓" : status === "current" ? "•••" : ""}</span><div><b>{label}</b>{status === "current" && <small className="mono">12 files indexed</small>}</div></div>
-              ))}
-            </div>
-            <pre className="analysis-log">[00:04] connected to github.com
-[00:07] cloned 14 files
-[00:09] indexed repository_structure
-[00:12] mapped entry points
-[00:14] analyzing architecture…</pre>
+          <div className="card-header"><h2 className="card-title">Analyzing repository</h2></div>
+          <div className="card-body" role="status">
+            <p>Fetching repository details and preparing its codebase overview. This may take a little while.</p>
           </div>
           <div className="card-footer"><button className="button ghost" onClick={() => setLoading(false)}>Cancel</button></div>
         </div>
@@ -86,7 +78,7 @@ export function HomePage() {
               <div className="option-list">
                 <label><input type="checkbox" defaultChecked /><span><b>Security preflight</b><small>Scan source for risky patterns before you begin.</small></span></label>
                 <label><input type="checkbox" defaultChecked /><span><b>Include tests & fixtures</b><small>Use tests and sample data to explain intended behavior.</small></span></label>
-                <label><input type="checkbox" /><span><b>Find good first issues</b><small>Match repository issues to your readiness.</small><em>Pro</em></span></label>
+                <label><input type="checkbox" /><span><b>Find good first issues</b><small>Match repository issues to your readiness.</small></span></label>
               </div>
 
               {error && <div className="inline-error">{error} <button onClick={() => setError(null)}>Dismiss</button></div>}
@@ -104,7 +96,7 @@ export function HomePage() {
                   <div className={`sample-icon ${sample.color}`}><FontAwesomeIcon icon={sample.icon} /></div>
                   <div className="sample-info"><b className="mono">{sample.repo}</b><small>{sample.reason}</small></div>
                   <span className="sample-lang"><i className={sample.color} />{sample.color === "js" ? "JavaScript" : sample.color === "css" ? "Go" : "Python"} <em className="mono">★ {sample.stars}</em></span>
-                  <button className="button secondary" onClick={() => { setUrl(`https://github.com/${sample.repo}`); void handleAnalyze(true); }}>Use</button>
+                  <button className="button secondary" onClick={() => { const url = `https://github.com/${sample.repo}`; setUrl(url); void handleAnalyze(false, url); }}>Use</button>
                 </div>
               ))}
             </div>
@@ -112,19 +104,17 @@ export function HomePage() {
 
           <aside className="import-aside">
             <section className="card">
-              <div className="card-header"><h2 className="card-title">What happens next</h2><b className="mono muted">~40s total</b></div>
+              <div className="card-header"><h2 className="card-title">Analysis workflow</h2></div>
               <div className="timeline">
-                {[["1","Clone & index","~8s","Fetch source and build the file inventory."],["2","Map architecture","~12s","Identify entry points and module boundaries."],["3","Security preflight","~10s","Surface risky patterns before you change code."],["4","Build your path","~10s","Create a repository-specific learning sequence."]].map(([n,title,time,desc]) => (
-                  <div className="timeline-row" key={n}><span>{n}</span><div><div><b>{title}</b><em className="mono">{time}</em></div><p>{desc}</p></div></div>
+                {[["1","Fetch source","Build a file inventory from the selected repository."],["2","Map architecture","Identify entry points and module boundaries."],["3","Security preflight","Surface risky patterns before you make changes."],["4","Build your path","Prepare repository-specific learning guidance."]].map(([n,title,desc]) => (
+                  <div className="timeline-row" key={n}><span>{n}</span><div><div><b>{title}</b></div><p>{desc}</p></div></div>
                 ))}
               </div>
             </section>
             <section className="card">
-              <div className="card-header"><h2 className="card-title">Free plan limits</h2></div>
+              <div className="card-header"><h2 className="card-title">Repository access</h2></div>
               <div className="card-body plan-list">
-                <dl><div><dt>Analyses this month</dt><dd className="mono">3 / 10</dd></div><div className="progress-track"><span style={{ width: "30%" }} /></div>
-                <div><dt>Max repository size</dt><dd className="mono">250 MB</dd></div><div><dt>Private repositories</dt><dd>Pro only</dd></div></dl>
-                <button className="button secondary full">Connect GitHub for private repos</button>
+                <p>Import a public GitHub repository to start an onboarding session. This workspace does not use account sign-in.</p>
               </div>
             </section>
           </aside>
@@ -136,12 +126,18 @@ export function HomePage() {
         <div className="table-wrap"><table className="data-table">
           <thead><tr><th>Repository</th><th>Status</th><th>Path progress</th><th>Commit</th><th className="right">Last opened</th><th /></tr></thead>
           <tbody>
-            {[
-              ["Gyan-775/universe-flix","Ready","1/7","a3f91c2","2 min ago"],
-              ["expressjs/express","Analyzing · 64%","4/7","5f2b91d","8 min ago"],
-              ["pallets/flask","Ready","7/7","d84e10a","Yesterday"],
-              ["charmbracelet/bubbletea","Too large","—","—","3d ago"],
-            ].map((row, i) => <tr key={row[0]}><td className="mono"><FontAwesomeIcon icon={faGithub} /> {row[0]}</td><td><span className={`status-pill ${i === 1 ? "sky" : i === 3 ? "rose" : ""}`}><i />{row[1]}</span></td><td><div className="table-progress"><span><i style={{width:i===2?"100%":i===1?"64%":"14%"}} /></span><b className="mono">{row[2]}</b></div></td><td className="mono">{row[3]}</td><td className="right">{row[4]}</td><td>•••</td></tr>)}
+            {analysis ? (
+              <tr>
+                <td className="mono"><FontAwesomeIcon icon={faGithub} /> {analysis.repo.owner}/{analysis.repo.name}</td>
+                <td><span className="status-pill"><i />Imported</span></td>
+                <td className="mono">—</td>
+                <td className="mono">—</td>
+                <td className="right">Current session</td>
+                <td />
+              </tr>
+            ) : (
+              <tr><td colSpan={6} className="recent-empty">No repository analyses yet. Import a repository to get started.</td></tr>
+            )}
           </tbody>
         </table></div>
       </section>

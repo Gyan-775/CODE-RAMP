@@ -4,12 +4,23 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { analyzeRepo } from "../../client/src/api/client.js";
 import { SessionProvider } from "../../client/src/context/SessionContext.js";
 import { HomePage } from "../../client/src/pages/HomePage.js";
 
 // Mock the API client
 vi.mock("../../client/src/api/client.js", () => ({
-  analyzeRepo: vi.fn(),
+  analyzeRepo: vi.fn().mockResolvedValue({
+    repoId: "repo-id",
+    sessionId: "session-id",
+    repo: { owner: "expressjs", name: "express", description: "Express", language: "JavaScript", stars: 0, defaultBranch: "main", url: "https://github.com/expressjs/express" },
+    overview: "Repository overview",
+    architecture: { summary: "Architecture", layers: [], diagram: null },
+    setup: { prerequisites: [], steps: [], notes: null },
+    importantFiles: [],
+    securityFindings: [],
+    isDemo: false,
+  }),
   analyzeDemo: vi.fn().mockResolvedValue({
     repoId: "demo-repo-id",
     sessionId: "demo-session-id",
@@ -61,6 +72,23 @@ describe("HomePage — RepoInput", () => {
   it("renders Demo button", () => {
     renderHomePage();
     expect(screen.getByTestId("demo-button")).toBeDefined();
+  });
+
+  it("does not seed a personal repository in the recent analyses list", () => {
+    renderHomePage();
+
+    expect(screen.getByText(/No repository analyses yet/i)).toBeDefined();
+    expect(document.body.textContent).not.toMatch(/Gyan|universe-flix/i);
+  });
+
+  it("analyzes the selected sample repository instead of loading the bundled demo", async () => {
+    renderHomePage();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Use" })[0]);
+
+    await waitFor(() => {
+      expect(analyzeRepo).toHaveBeenCalledWith("https://github.com/expressjs/express");
+    });
   });
 
   it("shows validation error for invalid URL", async () => {

@@ -15,19 +15,19 @@
 
 | Feature | Functionality | API | UI | Persistence | Status |
 |---|---|---|---|---|---|
-| Repository import and analysis | URL validation is present; demo and sample flows exist, but sample selection/options are not fully wired | Analyze endpoint exists; not exercised end-to-end here | Loads; recent-analysis rows and progress are fixture content | Not verified across app restart | PARTIAL |
-| Understand codebase / Dashboard | Page loads with synthetic repository content; live repository data flow not verified | Repository endpoints exist | Rendered at desktop and mobile widths | Not verified | PARTIAL |
-| AI Mentor conversation, history, and clear | UI and error/retry/clear paths exist; real send/history/delete workflow was not completed in this browser pass | Mentor endpoints exist; provider-independent integration not established | Empty state and controls render; actual saved-message state not proven | Isolated DB persistence test did not cover chat history | PARTIAL |
+| Repository import and analysis | URL and explicit demo analysis are available; sample selections now submit the selected public GitHub URL | Analyze endpoint exists; not exercised end-to-end here | Fresh state has no recent-analysis records; imported repository is displayed dynamically | Not verified across app restart | PARTIAL |
+| Understand codebase / Dashboard | Dashboard content now derives from the active analysis; commit history is not fabricated | Repository endpoints exist | Repository metadata, files, architecture, setup, and findings render from analysis data | Not verified | PARTIAL |
+| AI Mentor conversation, history, and clear | Error/retry/clear paths exist; starters and cited-file context no longer assume a sample repository | Mentor endpoints exist; real send/history/delete workflow was not completed | Repository context and citations derive from the active analysis/messages | Isolated DB persistence test did not cover chat history | PARTIAL |
 | NVIDIA provider | Provider code is present; no live NVIDIA request made | Provider routing exists; only automated tests ran | Provider response not verified in browser | N/A | PARTIAL |
 | Gemini fallback | Provider code is present; no live request made | Fallback logic is not independently verified against a configured service | Not live-tested | N/A | PARTIAL |
 | Groq fallback | Provider code is present; no live request made | Fallback logic is not independently verified against a configured service | Not live-tested | N/A | PARTIAL |
 | Ollama fallback | Provider code is present; no local Ollama service was exercised | Fallback logic is not independently verified against a configured service | Not live-tested | N/A | PARTIAL |
-| Knowledge Map | Page loads; repository-specific correctness and interactive workflows were not established | Knowledge endpoints exist | Rendered at desktop and mobile widths | Not verified | PARTIAL |
-| Learning Roadmap | Page loads; displayed modules/progress are not proven to come from the active session | Learning endpoints exist; route-level tests cover selected validation and ownership cases | Rendered at desktop and mobile widths | Full progress persistence not verified | PARTIAL |
-| Security Preflight | Page loads; live scan/finding workflow not exercised | Preflight/finding/check endpoints exist; non-demo finding persistence is incomplete | Rendered at desktop and mobile widths | Live finding persistence not verified | PARTIAL |
-| First Contribution | Page loads; contribution generation/check workflow was not exercised; pre-contribution check is demo-limited | Contribution endpoints exist | Rendered at desktop and mobile widths | Not verified | PARTIAL |
-| Readiness | Page loads; visible score is fixture data, not evidence of a live report | Readiness endpoint exists; UI/API agreement not verified | Rendered at desktop and mobile widths | Not verified | PARTIAL |
-| App shell and workspace actions | Navigation renders; Share, Export, Save, notifications, and thread controls include placeholders | No complete API workflow demonstrated for these actions | Sidebar, command palette, and navigation render | Thread persistence not verified | PARTIAL |
+| Knowledge Map | File list now derives from the active analysis; dependency relationships are not provided by that response | Knowledge endpoints exist; interactive learning workflow not fully tested | Displays classified files and their supplied descriptions | Not verified | PARTIAL |
+| Learning Roadmap | Concept scores and statuses now load from the active session's progress endpoint | Progress endpoint is called by the page; full quiz workflow not tested | Displays live session concepts without seeded scores or sample file paths | Progress persistence not fully verified | PARTIAL |
+| Security Preflight | Findings now render from the active analysis instead of a fixed movie-app example | Analysis preflight populates findings; live re-scan/persistence remains limited | Severity counts, filtering, and finding detail use returned findings | Live finding persistence not verified | PARTIAL |
+| First Contribution | Existing/generated task is loaded through the contribution API; provider-backed generation was not exercised | Task retrieval and generation endpoints are wired | Displays only returned task data or an empty state | Not verified | PARTIAL |
+| Readiness | Report and concept scores now load from the readiness endpoint instead of a fixed 82/100 score | Readiness endpoint is called by the page; live response not verified here | Shows repository-specific report data or loading/error states | Not verified | PARTIAL |
+| App shell and workspace actions | Workspace identity is neutral; repository labels require a selected analysis; some Share/Export/notification controls remain placeholders | No complete API workflow demonstrated for those actions | Fresh state has an import prompt; selected repository metadata is dynamic | Thread persistence not verified | PARTIAL |
 | Theme switching | Light/dark selections update the resolved theme and persist in local storage | Not applicable | Verified by interaction in browser | Browser reload storage behavior implemented; account sync is not applicable | PASS |
 | Responsive rendering | All 8 routes rendered at 1366px and 390px without horizontal overflow | API behavior not implied | Verified; mobile navigation and command palette opened | Not applicable | PASS |
 | Express API surface | Endpoint inventory and selected route behavior are covered by automated tests; not all endpoints received live success/failure requests | 23 routes inventoried; only health was live-checked | Browser-to-backend flows not completed | Selected DB-backed behavior tested in automated tests | PARTIAL |
@@ -55,18 +55,19 @@ The server mounts the following **23 endpoints**. `PARTIAL` means implementation
 
 | Check | Result |
 |---|---|
-| `npm.cmd test` | **PASS** — 29 test files, 416 tests |
+| `npm.cmd test` | **PASS** — 30 test files, 420 tests |
 | `npm.cmd run typecheck` | **PASS** — root, client, and server |
 | `npm.cmd run build` | **PASS** — client and server production builds |
 | `npm.cmd audit --audit-level=low` | **PASS** — 0 vulnerabilities |
 | Production-client browser smoke | **PASS for rendering only** — 8 routes loaded at desktop/mobile sizes, with no horizontal overflow in the measured viewports |
 | Theme and shell interactions | **PASS** — theme preference updates/persists; mobile navigation and command palette opened |
+| Fresh visitor identity/default regressions | **PASS** — tests confirm neutral workspace/import state, no personal or seeded repo labels, and dynamic imported repo names |
 | SQLite persistence | **PASS for a narrow smoke test** — synthetic session survived closing and reopening a disposable database; temporary database files were removed |
 | Existing local health endpoint | **PASS** — HTTP 200; no mutating request was made |
 | Real NVIDIA/Gemini/Groq/Ollama calls | **NOT TESTED** — no provider requests were made; automated results are not live-provider verification |
 | Full API workflow and deployed environment | **NOT TESTED** |
 
-The build reports large JavaScript chunks (including ELK, Mermaid, and the main application bundle) and Vite/esbuild deprecation/configuration warnings. The build succeeds, but these should be addressed and remeasured before a performance-sensitive launch. A generic resource 404 appeared in one preview reload; a subsequent response check did not reproduce it or identify a failing URL.
+The build reports large JavaScript chunks (including ELK, Mermaid, and the main application bundle) and Vite/esbuild deprecation/configuration warnings. The build succeeds, but these should be addressed and remeasured before a performance-sensitive launch. A generic resource 404 appeared in one earlier preview reload; a subsequent response check did not reproduce it or identify a failing URL.
 
 ## Confirmed defects and changes made during this audit
 
@@ -78,13 +79,16 @@ The build reports large JavaScript chunks (including ELK, Mermaid, and the main 
 - Improved Mentor history/send/clear error handling, actual-message retry, and saved-history confirmation for new threads.
 - Updated vulnerable dependencies; the final dependency audit reports zero vulnerabilities.
 - Updated regression tests to match the `sources` response contract and to keep provider tests mocked.
+- Removed personal workspace/user and default-repository labels from the client; made dashboard, knowledge, security, roadmap, contribution, Mentor context, and readiness content derive from the current analysis/session or show an empty/loading/error state.
+- Removed fabricated recent-analysis, account-plan, progress, security, and readiness values; sample buttons now analyze the selected sample URL, while bundled demo analysis remains an explicit action.
+- Added fresh-visitor and imported-repository identity regression tests.
 
 No existing `.env` or database file was overwritten or reset. No changes were published or pushed.
 
 ## Release blockers and remaining work
 
 1. **Authentication and authorization:** there is no account system or session-ownership enforcement. Do not expose this service as a multi-user application until an authenticated boundary and per-user authorization are implemented and tested.
-2. **Data truthfulness:** several screens, metrics, sample actions, and workspace controls are static or placeholders. Wire them to real session/repository data or label them clearly before presenting them as production functionality.
+2. **Remaining UI workflows:** some workspace actions and import options remain placeholders, and several repository pages still need complete end-to-end verification against real responses before presenting them as production functionality.
 3. **Live workflows:** run an isolated end-to-end pass for repository analysis, Mentor send/history/delete, learning answer persistence, Security Preflight, contribution generation, and Readiness against a disposable database and controlled provider mocks.
 4. **Provider verification:** test NVIDIA and each configured fallback independently in a safe staging environment. Do not infer live availability from unit tests or credentials being present.
 5. **Deployment validation:** verify the production origin, CORS allowlist, secret-store values, writable `DB_PATH`, health monitoring, backups/restore, and restart behavior in the intended environment.

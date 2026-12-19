@@ -1,33 +1,93 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faLock, faCheck, faArrowRight } from "@fortawesome/free-solid-svg-icons";
+import { faArrowRight } from "@fortawesome/free-solid-svg-icons";
+import { getProgress } from "../api/client.js";
+import { useSessionContext } from "../context/SessionContext.js";
+import type { KnowledgeConcept } from "../types/index.js";
 
 export function RoadmapPage() {
   const navigate = useNavigate();
-  const modules = [
-    ["01","Repository orientation","Find the entry point and understand the app shell","8 min","Done"],
-    ["02","Rendering pipeline","Trace movies[] through renderCards()","10 min","In progress"],
-    ["03","Filtering and navigation","Understand filterBy() and active states","9 min","Locked"],
-    ["04","Modal behavior","Follow openModal() and keyboard handling","8 min","Locked"],
-    ["05","Responsive styles","Map style.css breakpoints and layout rules","7 min","Locked"],
-    ["06","Safe first change","Apply a small change and verify it","10 min","Locked"],
-  ];
+  const { analysis, session } = useSessionContext();
+  const [concepts, setConcepts] = useState<KnowledgeConcept[]>([]);
+  const [overallScore, setOverallScore] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    setLoading(true);
+    setError(null);
+    getProgress(session.id)
+      .then((progress) => {
+        if (!active) return;
+        setConcepts(progress.concepts);
+        setOverallScore(progress.overallScore);
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load learning progress.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [session?.id]);
+
+  if (!analysis) {
+    return (
+      <div className="page">
+        <div className="empty-state card">
+          <h3>No repository selected</h3>
+          <p>Import a repository to build a learning path from your progress.</p>
+          <button className="button primary" onClick={() => navigate("/")}>Import repository</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="page roadmap-page">
-      <div className="page-header"><div><h1 className="page-title">Learning roadmap</h1><p className="page-subtitle">6 modules · ~52 min</p></div><div className="roadmap-progress"><div><span className="mono">2/6</span><div className="progress-track"><span style={{width:"33%"}}/></div></div></div></div>
-      <div className="roadmap-grid">
-        <main className="roadmap-main">
-          {modules.map((module,index)=>(
-            <article className={`module-card ${module[4]==="In progress"?"expanded":module[4]==="Locked"?"locked":""}`} key={module[0]}>
-              <div className="module-timeline"><span className="mono">{module[0]}</span></div>
-              <div className="module-content"><div className="module-heading"><div><h2>{module[1]}</h2><p>{module[2]}</p></div><div className="module-meta"><em className="mono">{module[3]}</em><span className={`status-pill ${module[4]==="Done"?"":module[4]==="In progress"?"sky":""}`}>{module[4]==="Locked"&&<FontAwesomeIcon icon={faLock}/>}<i/> {module[4]}</span></div></div>
-                {module[4]==="In progress" && <><div className="module-checklist"><label><input type="checkbox" defaultChecked/><span>Read <code className="inline-code">index.html:20–48</code></span></label><label><input type="checkbox"/><span>Trace <code className="inline-code">renderCards()</code> in <code className="inline-code">script.js:118</code></span></label><label><input type="checkbox"/><span>Explain the card lifecycle in the mentor</span></label></div><button className="button primary" onClick={()=>navigate("/mentor")}>Continue <FontAwesomeIcon icon={faArrowRight}/></button></>}
-              </div>
-            </article>
-          ))}
-        </main>
-        <aside className="roadmap-rail"><section className="card"><div className="card-header"><h2 className="card-title">Skills you'll gain</h2></div><div className="card-body skill-tags"><span>DOM traversal</span><span>Data rendering</span><span>Event handlers</span><span>CSS grid</span><span>Security review</span></div></section><section className="card"><div className="card-header"><h2 className="card-title">Quiz score so far</h2></div><div className="card-body rail-stat"><b className="mono">78%</b><div className="progress-track"><span style={{width:"78%"}}/></div></div></section><section className="card"><div className="card-header"><h2 className="card-title">Time spent today</h2></div><div className="card-body rail-stat"><b className="mono">18:42</b></div></section></aside>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Learning roadmap</h1>
+          <p className="page-subtitle">{analysis.repo.owner}/{analysis.repo.name}</p>
+        </div>
+        {overallScore !== null && <div className="roadmap-progress"><span className="mono">Overall score {overallScore}%</span></div>}
       </div>
+      {loading && <section className="card card-body" role="status">Loading learning progress…</section>}
+      {error && <section className="card card-body" role="alert">{error}</section>}
+      {!loading && !error && (
+        <div className="roadmap-grid">
+          <main className="roadmap-main">
+            {concepts.length ? concepts.map((concept) => (
+              <article className="module-card" key={concept.concept_key}>
+                <div className="module-content">
+                  <div className="module-heading">
+                    <div>
+                      <h2>{concept.concept_key.replace(/_/g, " ")}</h2>
+                      <p>{concept.status.replace(/_/g, " ")}</p>
+                    </div>
+                    <div className="module-meta">
+                      <span className="mono">{concept.current_score === null ? "Not assessed" : `${concept.current_score}%`}</span>
+                    </div>
+                  </div>
+                  {concept.current_score !== null && <div className="progress-track"><span style={{ width: `${Math.max(0, Math.min(concept.current_score, 100))}%` }} /></div>}
+                </div>
+              </article>
+            )) : <section className="card card-body">No learning concepts are available for this session yet.</section>}
+          </main>
+          <aside className="roadmap-rail">
+            <section className="card">
+              <div className="card-header"><h2 className="card-title">Continue learning</h2></div>
+              <div className="card-body">
+                <p>Ask the mentor a question about this repository, then return to review your concept progress.</p>
+                <button className="button primary full" onClick={() => navigate("/mentor")}>Open AI mentor <FontAwesomeIcon icon={faArrowRight} /></button>
+              </div>
+            </section>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
