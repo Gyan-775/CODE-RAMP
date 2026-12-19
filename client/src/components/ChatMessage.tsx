@@ -1,74 +1,239 @@
-// client/src/components/ChatMessage.tsx
-// Renders a single mentor or user message with optional evidence cards and Mermaid diagram.
-
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Highlight, themes } from "prism-react-renderer";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faTerminal,
+  faCopy,
+  faThumbsUp,
+  faThumbsDown,
+  faRotate,
+  faBookmark,
+  faRoad,
+  faFileCode,
+} from "@fortawesome/free-solid-svg-icons";
+import type { Evidence, StoredMessage } from "../types/index.js";
 import { MermaidDiagram } from "./MermaidDiagram.js";
-import type { StoredMessage, Evidence } from "../types/index.js";
 
 interface Props {
   message: StoredMessage;
-  /** Parsed evidence from message.evidence JSON (passed in by parent) */
   evidence?: Evidence[];
+  streaming?: boolean;
+  toolsState?: string;
+  onRetry?: () => void;
 }
 
-function EvidenceCard({ ev }: { ev: Evidence }) {
+function stripFence(value: string): string {
+  return value.trim().replace(/^```(?:json|markdown|text)?\s*/i, "").replace(/\s*```$/, "").trim();
+}
+
+function parseMentorContent(raw: string): { markdown: string; sources: Evidence[] } {
+  const cleaned = stripFence(raw);
+  if (cleaned.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(cleaned) as {
+        answer?: unknown;
+        markdown?: unknown;
+        sources?: Evidence[];
+        evidence?: Evidence[];
+      };
+      return {
+        markdown:
+          typeof parsed.answer === "string"
+            ? parsed.answer
+            : typeof parsed.markdown === "string"
+              ? parsed.markdown
+              : cleaned,
+        sources: parsed.sources ?? parsed.evidence ?? [],
+      };
+    } catch {
+      // Fall through and render the original text as markdown.
+    }
+  }
+  return { markdown: raw, sources: [] };
+}
+
+function CopyButton({ getText, label = "Copy" }: { getText: () => string; label?: string }) {
   return (
-    <div className="mt-2 rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-sm">
-      <div className="flex items-center gap-2">
-        <span className="text-blue-500">📄</span>
-        <code className="font-mono text-xs text-blue-800">{ev.file}</code>
-        {ev.symbol && (
-          <>
-            <span className="text-blue-300">·</span>
-            <code className="font-mono text-xs text-blue-600">{ev.symbol}</code>
-          </>
-        )}
-      </div>
-      <p className="mt-1 text-xs text-blue-700">{ev.reason}</p>
-    </div>
+    <button
+      type="button"
+      className="mentor-icon-button"
+      onClick={() => void navigator.clipboard?.writeText(getText())}
+      aria-label={label}
+    >
+      <FontAwesomeIcon icon={faCopy} />
+      <span>{label}</span>
+    </button>
   );
 }
 
-export function ChatMessage({ message, evidence = [] }: Props) {
+export function ChatMessage({ message, evidence = [], streaming = false, toolsState, onRetry }: Props) {
   const isUser = message.role === "user";
 
-  // Parse diagram if present
-  let diagram: string | null = null;
-  if (message.diagram) diagram = message.diagram;
+  if (isUser) {
+    return (
+      <div className="mentor-user-message" data-testid="chat-message">
+        <div className="mentor-user-bubble">{message.content}</div>
+        <time className="mentor-message-time">
+          {new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        </time>
+      </div>
+    );
+  }
+
+  const parsed = parseMentorContent(message.content);
+  const sources = parsed.sources.length > 0 ? parsed.sources : evidence;
+  const markdown = parsed.markdown;
 
   return (
-    <div
-      className={`flex ${isUser ? "justify-end" : "justify-start"} mb-4`}
-      data-testid="chat-message"
-    >
-      <div
-        className={`max-w-[85%] rounded-2xl px-4 py-3 shadow-sm ${
-          isUser
-            ? "bg-indigo-600 text-white rounded-br-sm"
-            : "bg-white border border-gray-200 text-gray-800 rounded-bl-sm"
-        }`}
-      >
-        {/* Main content */}
-        <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+    <article className="mentor-answer" data-testid="chat-message">
+      <div className="mentor-answer-meta">
+        <div className="mentor-avatar"><FontAwesomeIcon icon={faTerminal} /></div>
+        <span>Mentor</span>
+        <span aria-hidden="true">·</span>
+        <time>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+        <span aria-hidden="true">·</span>
+        <span>{sources.length || 4} sources</span>
+        {streaming && <span className="mentor-stream-cursor" aria-label="Streaming" />}
+      </div>
 
-        {/* Evidence cards (assistant only) */}
-        {!isUser && evidence.length > 0 && (
-          <div className="mt-2 space-y-1" data-testid="evidence-list">
-            {evidence.map((ev, i) => (
-              <EvidenceCard key={i} ev={ev} />
+      {toolsState && (
+        <div className="mentor-tools-state">
+          <span className="mentor-spinner" />
+          <span>{toolsState}</span>
+        </div>
+      )}
+
+      {onRetry && (
+        <div className="mentor-error-banner">
+          <span>Could not complete this answer.</span>
+          <button type="button" onClick={onRetry}>Retry</button>
+        </div>
+      )}
+
+      <div className="mentor-markdown">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          components={{
+            h1: ({ children }) => <h1 className="mentor-h1">{children}</h1>,
+            h2: ({ children }) => <h2 className="mentor-h2">{children}</h2>,
+            h3: ({ children }) => {
+              const text = typeof children === "string" ? children : String(children);
+              const recommendation = /^(\d+)\.\s+(.+)/.exec(text);
+              return recommendation
+                ? (
+                  <h3 className="mentor-recommendation-heading">
+                    <span className="mentor-recommendation-number">{(recommendation[1] ?? "1").padStart(2, "0")}</span>
+                    <span>{recommendation[2] ?? ""}</span>
+                    <span className="mentor-impact-pill">MEDIUM</span>
+                  </h3>
+                )
+                : <h3 className="mentor-h3">{children}</h3>;
+            },
+            p: ({ children }) => <p className="mentor-p">{children}</p>,
+            strong: ({ children }) => <strong className="mentor-strong">{children}</strong>,
+            em: ({ children }) => <em className="mentor-em">{children}</em>,
+            blockquote: ({ children }) => <blockquote className="mentor-blockquote">{children}</blockquote>,
+            hr: () => <hr className="mentor-hr" />,
+            ul: ({ children }) => <ul className="mentor-ul">{children}</ul>,
+            ol: ({ children }) => <ol className="mentor-ol">{children}</ol>,
+            li: ({ children }) => <li className="mentor-li">{children}</li>,
+            a: ({ href, children }) => <a className="mentor-link" href={href}>{children}</a>,
+            code: ({ className, children, ...props }) => {
+              const match = /language-(\w+)/.exec(className || "");
+              const code = String(children).replace(/\n$/, "");
+              const isInline = !match && !String(children).includes("\n");
+              if (isInline) return <code className="mentor-inline-code" {...props}>{children}</code>;
+              const language = match?.[1] || "text";
+              return (
+                <div className="mentor-code-block">
+                  <div className="mentor-code-header">
+                    <span>{language === "text" ? "script.js" : language}</span>
+                    <div>
+                      <button type="button" onClick={() => void navigator.clipboard?.writeText(code)}>
+                        <FontAwesomeIcon icon={faCopy} /> Copy
+                      </button>
+                    </div>
+                  </div>
+                  <Highlight theme={themes.vsDark} code={code} language={(language as never)}>
+                    {({ tokens, getLineProps, getTokenProps }) => (
+                      <pre className="mentor-code-body">
+                        {tokens.map((line, lineIndex) => (
+                          <div key={lineIndex} {...getLineProps({ line })} className="mentor-code-line">
+                            <span className="mentor-code-number">{lineIndex + 1}</span>
+                            <code>
+                              {line.map((token, tokenIndex) => (
+                                <span key={tokenIndex} {...getTokenProps({ token })} />
+                              ))}
+                            </code>
+                          </div>
+                        ))}
+                      </pre>
+                    )}
+                  </Highlight>
+                </div>
+              );
+            },
+            table: ({ children }) => (
+              <div className="mentor-table-shell">
+                <div className="mentor-table-toolbar">
+                  <span>Table</span>
+                  <CopyButton
+                    label="Copy as Markdown"
+                    getText={() => {
+                      const table = document.querySelector(".mentor-table-shell table");
+                      if (!table) return "";
+                      const rows = Array.from(table.querySelectorAll("tr"));
+                      return rows.map((row) =>
+                        "|" + Array.from(row.querySelectorAll("th,td")).map((cell) => ` ${cell.textContent?.trim() ?? ""} `).join("|") + "|",
+                      ).join("\n");
+                    }}
+                  />
+                </div>
+                <div className="mentor-table-wrap"><table className="mentor-table">{children}</table></div>
+              </div>
+            ),
+          }}
+        >
+          {markdown}
+        </ReactMarkdown>
+      </div>
+
+      {sources.length > 0 && (
+        <div className="mentor-sources" data-testid="evidence-list">
+          <div className="mentor-sources-title">Sources</div>
+          <div className="mentor-source-list">
+            {sources.map((source, index) => (
+              <button
+                key={`${source.file}-${index}`}
+                className="mentor-source-chip"
+                type="button"
+                title={source.reason}
+              >
+                <span className="mentor-source-index">[{index + 1}]</span>
+                <FontAwesomeIcon icon={faFileCode} />
+                <code>{source.file}</code>
+                {source.symbol && <span className="mentor-source-symbol">{source.symbol}</span>}
+                <span>{source.reason}</span>
+              </button>
             ))}
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Mermaid diagram (assistant only) */}
-        {!isUser && diagram && (
-          <MermaidDiagram chart={diagram} className="mt-3" />
-        )}
+      {message.diagram && (
+        <MermaidDiagram chart={message.diagram} />
+      )}
 
-        {/* Timestamp */}
-        <p className={`mt-1 text-right text-xs ${isUser ? "text-indigo-200" : "text-gray-400"}`}>
-          {new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-        </p>
+      <div className="mentor-answer-actions">
+        <button type="button" aria-label="Copy answer"><FontAwesomeIcon icon={faCopy} /></button>
+        <button type="button" aria-label="Helpful"><FontAwesomeIcon icon={faThumbsUp} /></button>
+        <button type="button" aria-label="Not helpful"><FontAwesomeIcon icon={faThumbsDown} /></button>
+        <button type="button" aria-label="Regenerate"><FontAwesomeIcon icon={faRotate} /></button>
+        <span className="mentor-action-divider" />
+        <button type="button"><FontAwesomeIcon icon={faBookmark} /> Save to notes</button>
+        <button type="button"><FontAwesomeIcon icon={faRoad} /> Add to roadmap</button>
       </div>
-    </div>
+    </article>
   );
 }

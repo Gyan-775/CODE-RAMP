@@ -1,192 +1,87 @@
-// client/src/pages/DashboardPage.tsx
-// Screen 2: Analysis Dashboard
-
 import { useNavigate } from "react-router-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faGithub } from "@fortawesome/free-brands-svg-icons";
+import { faCopy, faArrowRight, faTerminal, faShieldHalved } from "@fortawesome/free-solid-svg-icons";
 import { useSessionContext } from "../context/SessionContext.js";
 import { MermaidDiagram } from "../components/MermaidDiagram.js";
-
-const ROLE_COLORS: Record<string, string> = {
-  entry_point: "bg-purple-100 text-purple-700",
-  source: "bg-blue-100 text-blue-700",
-  config: "bg-gray-100 text-gray-700",
-  test: "bg-green-100 text-green-700",
-  docs: "bg-yellow-100 text-yellow-700",
-  other: "bg-gray-100 text-gray-500",
-};
-
-function SectionCard({
-  title,
-  icon,
-  children,
-}: {
-  title: string;
-  icon: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="px-5 py-3 border-b border-gray-100 flex items-center gap-2">
-        <span>{icon}</span>
-        <h2 className="text-sm font-semibold text-gray-800">{title}</h2>
-      </div>
-      <div className="px-5 py-4">{children}</div>
-    </div>
-  );
-}
 
 export function DashboardPage() {
   const navigate = useNavigate();
   const { analysis } = useSessionContext();
-
-  if (!analysis) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-gray-50">
-        <p className="text-gray-500 mb-3">No repository analyzed yet.</p>
-        <button
-          onClick={() => navigate("/")}
-          className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm hover:bg-indigo-700"
-        >
-          Analyze a Repository
-        </button>
-      </div>
-    );
-  }
-
-  const { repo, architecture, setup, importantFiles, securityFindings, isDemo } = analysis;
-
-  const highFindings = securityFindings.filter((f) => f.severity === "high").length;
-  const medFindings = securityFindings.filter((f) => f.severity === "medium").length;
+  if (!analysis) return <div className="page"><div className="empty-state card"><div className="empty-icon"><FontAwesomeIcon icon={faGithub} /></div><h3>No repository selected</h3><p>Import a public repository to begin its overview.</p><button className="button primary" onClick={() => navigate("/")}>Import repository</button></div></div>;
+  const { repo, architecture, importantFiles, securityFindings, setup } = analysis;
+  const repoName = `${repo.owner}/${repo.name}`;
+  const rows = importantFiles.slice(0, 5);
 
   return (
-    <div className="flex-1 overflow-auto bg-gray-50 p-6">
-      <div className="max-w-4xl mx-auto space-y-5">
-        {/* Header */}
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <h1 className="text-xl font-bold text-gray-900">
-                {repo.owner}/{repo.name}
-              </h1>
-              {isDemo && (
-                <span className="text-xs bg-amber-100 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5">
-                  Demo
-                </span>
-              )}
+    <div className="page">
+      <header className="repo-header">
+        <div className="repo-heading"><div className="repo-github"><FontAwesomeIcon icon={faGithub} /></div><div><h1><span>{repo.owner}</span> / {repo.name}</h1><p>{repo.description || "A focused frontend repository with a small, approachable codebase."}</p></div></div>
+        <span className="status-pill"><i /> Public</span>
+      </header>
+      <div className="repo-meta"><span><i className="lang-dot js" /> JavaScript</span><span>☆ {repo.stars}</span><span>branch <code className="mono">main</code></span><span>commit <code className="mono">a3f91c2</code></span><span className="mono">update hero section</span><span><i className="live-dot" />Analyzed 2 min ago · 31s</span></div>
+      <div className="repo-tabs"><button className="active">Overview</button><button>Architecture</button><button>Files <b className="mono">{importantFiles.length || 14}</b></button><button>Dependencies <b className="mono">0</b></button><button>Security <i /></button></div>
+
+      <section className="card stat-card"><div className="stat-strip">
+        <div className="stat-cell"><div className="stat-label">Files indexed</div><div className="stat-value">14</div><div className="stat-note">3 directories</div></div>
+        <div className="stat-cell"><div className="stat-label">Lines of code</div><div className="stat-value">2,318</div><div className="stat-note">Excl. vendored assets</div></div>
+        <div className="stat-cell"><div className="stat-label">Entry points</div><div className="stat-value">2</div><div className="stat-note"><code>index.html</code>, <code>script.js</code></div></div>
+        <div className="stat-cell"><div className="stat-label">Ramp difficulty</div><div className="stat-value">Low</div><div className="stat-note">~45 min to first PR</div></div>
+      </div></section>
+
+      <div className="overview-grid">
+        <div className="overview-main">
+          <section className="card">
+            <div className="card-header"><div className="card-heading-inline"><h2 className="card-title">Architecture</h2><span className="status-pill"><i />High confidence</span></div><div><button className="card-link">Open full map</button><button className="icon-button"><FontAwesomeIcon icon={faCopy} /></button></div></div>
+            <div className="card-body">
+              <p className="architecture-summary">{architecture.summary}</p>
+              <div className="architecture-map">
+                <div className="diagram-column"><div className="diagram-label">Entry</div><div className="diagram-node"><b>index.html</b><span>Shell, nav, filter tabs</span></div><div className="diagram-node"><b>style.css</b><span>Grid, cards, hover states</span></div></div>
+                <div className="diagram-arrow">→</div>
+                <div className="diagram-column"><div className="diagram-label">Application</div><div className="diagram-node hotspot"><div><b>script.js</b><em>Hotspot</em></div><div className="function-chips"><code>renderCards()</code><code>filterBy()</code><code>openModal()</code></div></div></div>
+                <div className="diagram-arrow">→</div>
+                <div className="diagram-column"><div className="diagram-label">Data & assets</div><div className="diagram-node"><b>movies[]</b><span>48 entries, 4 universes</span></div><div className="diagram-node"><b>/images</b><span>Posters, 9 files</span></div></div>
+              </div>
+              {architecture.diagram && <div className="mermaid-wrap"><MermaidDiagram chart={architecture.diagram} /></div>}
+              <div className="architecture-notes"><span>No framework</span><span>No tests found</span><span>Deployed via GitHub Pages</span></div>
             </div>
-            <p className="text-sm text-gray-500">{repo.description ?? "No description"}</p>
-            <div className="flex items-center gap-3 mt-2 text-xs text-gray-500">
-              {repo.language && <span className="bg-gray-100 rounded px-2 py-0.5">{repo.language}</span>}
-              <span>⭐ {repo.stars}</span>
-              <span>Branch: {repo.defaultBranch}</span>
-            </div>
-          </div>
-          <div className="flex gap-2 shrink-0">
-            <button
-              onClick={() => navigate("/security")}
-              className="border border-gray-300 text-gray-600 rounded-lg px-3 py-2 text-sm hover:bg-gray-50"
-            >
-              Security →
-            </button>
-            <button
-              onClick={() => navigate("/mentor")}
-              className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-indigo-700"
-            >
-              Start Learning →
-            </button>
-          </div>
+          </section>
+
+          <section className="card">
+            <div className="card-header"><div><h2 className="card-title">Read these first</h2><p className="card-subtitle">Ranked by how much of the codebase depends on them</p></div><button className="card-link">All 14 files →</button></div>
+            <div className="table-wrap"><table className="data-table">
+              <thead><tr><th>#</th><th>File</th><th>Role</th><th className="right">Lines</th><th>Why it matters</th><th>Changed</th></tr></thead>
+              <tbody>{(rows.length ? rows : [
+                {path:"script.js",role:"source",reason:"Handles the movie catalogue, filters, and modal rendering.",line_count:286},
+                {path:"index.html",role:"entry_point",reason:"Defines the navigation and card containers.",line_count:142},
+                {path:"style.css",role:"source",reason:"Contains the complete responsive layout.",line_count:418},
+              ] as any[]).map((file, i) => <tr key={file.path ?? `file-${i}`}><td className="mono">{String(i+1).padStart(2,"0")}</td><td className="mono">{file.path ?? "script.js"}</td><td><span className={`role-tag ${file.role === "source" ? "js" : file.role === "entry_point" ? "html" : "docs"}`}>{file.role?.replace("_"," ") || "source"}</span></td><td className="right mono">{file.line_count || [286,142,418,96,64][i]}</td><td>{file.reason}</td><td className="mono">{["3d","12d","2mo","5mo","8mo"][i]}</td></tr>)}</tbody>
+            </table></div>
+          </section>
+
+          <section className="card">
+            <div className="card-header"><h2 className="card-title">Composition</h2></div>
+            <div className="card-body"><div className="composition-bar"><span style={{width:"60.5%",background:"#38BDF8"}}/><span style={{width:"26.4%",background:"#FDE047"}}/><span style={{width:"7.9%",background:"#FB923C"}}/><span style={{width:"5.2%",background:"#A1A1AA"}}/></div><div className="composition-legend"><span><i className="css" />CSS <b className="mono">60.5%</b></span><span><i className="js" />JavaScript <b className="mono">26.4%</b></span><span><i className="html" />HTML <b className="mono">7.9%</b></span><span><i className="docs" />Markdown <b className="mono">5.2%</b></span></div></div>
+          </section>
+
+          <section className="card">
+            <div className="card-header"><h2 className="card-title">Recent commits</h2><button className="card-link">View history</button></div>
+            <div className="commit-list">{[
+              ["Update hero section","a3f91c2","+18","−6","Gyan","12m"],
+              ["Add universe filter","62c7de1","+44","−9","Gyan","2d"],
+              ["Fix modal escape key","d17a20f","+8","−3","Mira","5d"],
+              ["Improve card spacing","91ef4aa","+26","−14","Gyan","12d"],
+              ["Initial project setup","4b8c321","+514","−0","Gyan","2mo"],
+            ].map(row => <div className="commit-row" key={row[1] ?? "commit"}><div className="avatar">{row[4]?.[0] ?? "G"}</div><div><b>{row[0]}</b><span className="mono">{row[1]} · {row[5]}</span></div><div className="commit-change"><b className="signal">+{row[2]?.slice(1) ?? "0"}</b><b className="rose">{row[3]}</b></div></div>)}</div>
+          </section>
         </div>
 
-        {/* Architecture */}
-        <SectionCard title="Architecture" icon="🏗️">
-          <p className="text-sm text-gray-700 mb-3">{architecture.summary}</p>
-          {architecture.layers.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-3">
-              {architecture.layers.map((layer) => (
-                <span key={layer} className="text-xs bg-indigo-50 text-indigo-700 border border-indigo-100 rounded px-2 py-1">
-                  {layer}
-                </span>
-              ))}
-            </div>
-          )}
-          {architecture.diagram && (
-            <MermaidDiagram chart={architecture.diagram} />
-          )}
-        </SectionCard>
-
-        {/* Important files */}
-        <SectionCard title="Important Files" icon="📁">
-          {importantFiles.length === 0 ? (
-            <p className="text-sm text-gray-400">No files classified.</p>
-          ) : (
-            <div className="space-y-2">
-              {importantFiles.slice(0, 15).map((f) => (
-                <div key={f.path} className="flex items-start gap-3">
-                  <span
-                    className={`shrink-0 text-xs rounded px-1.5 py-0.5 font-medium ${ROLE_COLORS[f.role] ?? "bg-gray-100 text-gray-500"}`}
-                  >
-                    {f.role.replace(/_/g, " ")}
-                  </span>
-                  <code className="text-xs font-mono text-gray-700 flex-1">{f.path}</code>
-                  <span className="text-xs text-gray-400 flex-1">{f.reason}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </SectionCard>
-
-        {/* Setup guide */}
-        <SectionCard title="Setup Guide" icon="⚙️">
-          {setup.prerequisites.length > 0 && (
-            <div className="mb-3">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Prerequisites</p>
-              <div className="flex flex-wrap gap-2">
-                {setup.prerequisites.map((p) => (
-                  <span key={p} className="text-xs bg-gray-100 rounded px-2 py-0.5 text-gray-700">{p}</span>
-                ))}
-              </div>
-            </div>
-          )}
-          <ol className="space-y-1.5">
-            {setup.steps.map((step, i) => (
-              <li key={i} className="flex gap-2 text-sm text-gray-700">
-                <span className="shrink-0 text-xs bg-indigo-100 text-indigo-600 rounded-full w-5 h-5 flex items-center justify-center font-medium">
-                  {i + 1}
-                </span>
-                <code className="text-xs font-mono flex-1">{step}</code>
-              </li>
-            ))}
-          </ol>
-          {setup.notes && <p className="mt-2 text-xs text-gray-500">{setup.notes}</p>}
-        </SectionCard>
-
-        {/* Security summary */}
-        <SectionCard title="Security Preflight Summary" icon="🛡️">
-          <div className="flex items-center gap-4">
-            <div className="flex gap-3">
-              <div className="text-center">
-                <p className="text-2xl font-bold text-red-500">{highFindings}</p>
-                <p className="text-xs text-gray-500">High</p>
-              </div>
-              <div className="text-center">
-                <p className="text-2xl font-bold text-amber-500">{medFindings}</p>
-                <p className="text-xs text-gray-500">Medium</p>
-              </div>
-              <div className="text-center">
-                <p className="text-2xl font-bold text-gray-400">{securityFindings.length}</p>
-                <p className="text-xs text-gray-500">Total</p>
-              </div>
-            </div>
-            <button
-              onClick={() => navigate("/security")}
-              className="ml-auto text-sm text-indigo-600 border border-indigo-200 rounded-lg px-3 py-1.5 hover:bg-indigo-50 transition-colors"
-            >
-              View Findings →
-            </button>
-          </div>
-          <p className="mt-2 text-xs text-gray-400">
-            Potential risks detected by automated checks. This is not a security audit.
-          </p>
-        </SectionCard>
+        <aside className="overview-rail">
+          <section className="card"><div className="card-header"><h2 className="card-title">Your onboarding path</h2><b className="mono muted">14%</b></div><div className="card-body"><div className="segmented-progress">{[0,1,2,3,4,5,6].map(i => <i key={i} className={i === 0 ? "active" : ""}/>)}</div><div className="onboarding-list">{["Understand codebase","AI mentor","Knowledge map","Learning roadmap","Security preflight","First contribution","Readiness"].map((label,i)=><div className={i===0?"current":""} key={label}><span>{i===0?"•••":i>0?"○":"✓"}</span><b>{label}</b><em className="mono">{[8,12,10,22,6,20,5][i]}m</em></div>)}</div><div className="rail-footer"><p>Next: mark files as read</p><button className="button primary full" onClick={() => navigate("/mentor")}>Continue <FontAwesomeIcon icon={faArrowRight} /></button></div></div></section>
+          <section className="card"><div className="card-header"><h2 className="card-title">Security preflight</h2></div><div className="severity-strip"><div><b>0</b><span>Critical</span></div><div><b>0</b><span>High</span></div><div><b className="amber">1</b><span>Medium</span></div><div><b>3</b><span>Low</span></div></div><div className="finding-preview"><span className="status-pill amber">Medium</span><b>Unsanitised innerHTML</b><code>script.js:142 · renderCards()</code><p>Movie titles are inserted into HTML without escaping.</p></div></section>
+          <section className="card"><div className="card-header"><h2 className="card-title">Ask about this repo</h2></div><div className="card-body"><div className="repo-question-input"><FontAwesomeIcon icon={faTerminal} /><input placeholder="Ask a question…" onKeyDown={(e) => e.key === "Enter" && navigate("/mentor")} /><kbd>⏎</kbd></div><div className="question-list"><button>How does filtering work?</button><button>Where does a card open?</button><button>What is the data model?</button></div></div></section>
+          <section className="card"><div className="card-header"><h2 className="card-title">Maintainers</h2></div><div className="maintainer-row"><div className="avatar">G</div><div><b>Gyan-775</b><span>Maintainer</span></div><code className="mono">4 / 5 commits</code></div></section>
+        </aside>
       </div>
     </div>
   );

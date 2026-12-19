@@ -30,13 +30,21 @@ async function apiFetch<T>(
   options?: RequestInit,
 ): Promise<T> {
   let res: Response;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 120_000);
   try {
     res = await fetch(path, {
       headers: { "content-type": "application/json", ...(options?.headers ?? {}) },
       ...options,
+      signal: options?.signal ?? controller.signal,
     });
   } catch {
+    if (controller.signal.aborted) {
+      throw new Error("The request timed out. Check the backend provider configuration and try again.");
+    }
     throw new Error("Network error — could not reach the server. Is the server running?");
+  } finally {
+    window.clearTimeout(timeout);
   }
 
   let envelope: ApiResponse<T>;
@@ -117,6 +125,12 @@ export async function getMentorHistory(
   sessionId: string,
 ): Promise<{ messages: StoredMessage[] }> {
   return apiFetch<{ messages: StoredMessage[] }>(`/api/mentor/${sessionId}/history`);
+}
+
+export async function clearMentorHistory(sessionId: string): Promise<{ cleared: number }> {
+  return apiFetch<{ cleared: number }>(`/api/mentor/${sessionId}/history`, {
+    method: "DELETE",
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

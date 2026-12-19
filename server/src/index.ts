@@ -1,20 +1,39 @@
-import "dotenv/config";
+import dotenv from "dotenv";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import type { Request, Response } from "express";
 import { getDb } from "../db/database.js";
 import { requestLogger } from "../middleware/requestLogger.js";
 import { errorHandler } from "../middleware/errorHandler.js";
+import { requestId, securityHeaders, rateLimit } from "../middleware/security.js";
+import { configuredProvider } from "../services/aiProvider.js";
+
+const serverDir = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(serverDir, "../../.env"), override: true });
 
 // ── Startup configuration check ───────────────────────────────────────────────
 const isDemo = process.env["USE_DEMO"] === "true";
-const provider = (process.env["AI_PROVIDER"] ?? "gemini").toLowerCase();
+const provider = configuredProvider();
 
 if (isDemo) {
   console.log(
     "[config] 🎯 Demo mode active (USE_DEMO=true). " +
     "Using bundled fixture data — no external AI or GitHub calls required.",
   );
+} else if (provider === "nvidia" || provider === "freellmapi") {
+  const apiKey = provider === "freellmapi"
+    ? process.env["AI_API_KEY"]
+    : process.env["AI_API_KEY"] ?? process.env["NVIDIA_API_KEY"];
+  if (!apiKey) {
+    console.warn("[config] AI_API_KEY is not set; live AI requests will return a configuration error.");
+  } else {
+    const model = provider === "freellmapi"
+      ? process.env["AI_MODEL"] ?? "nvidia/nemotron-3-ultra-550b-a55b:free"
+      : process.env["AI_MODEL"] ?? process.env["NVIDIA_MODEL"] ?? "nvidia/nemotron-3.5-lightning-30b-a3b";
+    console.log(`[config] ${provider} live mode active (model: ${model}).`);
+  }
 } else if (provider === "gemini") {
   if (!process.env["GEMINI_API_KEY"]) {
     console.warn(
@@ -47,8 +66,14 @@ getDb();
 console.log("[db] initialized");
 
 // ── Middleware ────────────────────────────────────────────────────────────────
-app.use(cors());
-app.use(express.json());
+const allowedOrigin = process.env["CORS_ORIGIN"];
+app.use(cors({
+  origin: allowedOrigin ? allowedOrigin.split(",").map((origin) => origin.trim()) : false,
+}));
+app.use(express.json({ limit: "64kb" }));
+app.use(requestId);
+app.use(securityHeaders);
+app.use(rateLimit);
 app.use(requestLogger);
 
 // ── Routes ────────────────────────────────────────────────────────────────────

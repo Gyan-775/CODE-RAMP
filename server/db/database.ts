@@ -143,6 +143,13 @@ export function getRepository(id: string): Repository | undefined {
     .get(id) as Repository | undefined;
 }
 
+export function getRepositoryByGithubUrl(githubUrl: string): Repository | undefined {
+  const db = getDb();
+  return db
+    .prepare("SELECT * FROM repositories WHERE github_url = ?")
+    .get(githubUrl) as Repository | undefined;
+}
+
 export function getRepositoryByUrl(url: string): Repository | undefined {
   const db = getDb();
   return db
@@ -256,6 +263,14 @@ export function getMessagesForSession(sessionId: string): MentorMessage[] {
     .all(sessionId) as unknown as MentorMessage[];
 }
 
+export function clearMessagesForSession(sessionId: string): number {
+  const db = getDb();
+  const result = db
+    .prepare("DELETE FROM mentor_messages WHERE session_id = ?")
+    .run(sessionId);
+  return Number(result.changes);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Assessment question helpers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -286,6 +301,16 @@ export function getAssessmentQuestion(id: number): AssessmentQuestion | undefine
   return db
     .prepare("SELECT * FROM assessment_questions WHERE id = ?")
     .get(id) as AssessmentQuestion | undefined;
+}
+
+export function getAssessmentQuestionForSession(
+  id: number,
+  sessionId: string,
+): AssessmentQuestion | undefined {
+  const db = getDb();
+  return db
+    .prepare("SELECT * FROM assessment_questions WHERE id = ? AND session_id = ?")
+    .get(id, sessionId) as AssessmentQuestion | undefined;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

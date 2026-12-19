@@ -71,6 +71,15 @@ router.patch(
       overallStatus?: "LEARNING" | "NEEDS_PRACTICE" | "CONTRIBUTION_READY";
     };
 
+    if (mentorState !== undefined && !["LEARN", "CHECK", "CONTRIBUTE"].includes(mentorState)) {
+      res.status(400).json({ data: null, error: "mentorState is invalid" });
+      return;
+    }
+    if (overallStatus !== undefined && !["LEARNING", "NEEDS_PRACTICE", "CONTRIBUTION_READY"].includes(overallStatus)) {
+      res.status(400).json({ data: null, error: "overallStatus is invalid" });
+      return;
+    }
+
     const session = getSession(sessionId);
     if (!session) {
       res.status(404).json({ data: null, error: "Session not found" });

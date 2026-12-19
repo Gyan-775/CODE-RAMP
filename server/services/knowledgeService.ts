@@ -23,7 +23,7 @@ import {
   getAllGapsForSession,
   insertAssessmentQuestion,
   insertAssessmentAttempt,
-  getAssessmentQuestion,
+  getAssessmentQuestionForSession,
   type KnowledgeConcept,
   type KnowledgeGap,
   type AssessmentQuestion,
@@ -48,6 +48,15 @@ export const ALL_CONCEPT_KEYS = [
 ] as const;
 
 export type ConceptKey = (typeof ALL_CONCEPT_KEYS)[number];
+
+export class AssessmentQuestionNotFoundError extends Error {
+  readonly statusCode = 404;
+
+  constructor() {
+    super("Assessment question not found for this session");
+    this.name = "AssessmentQuestionNotFoundError";
+  }
+}
 
 /** Concepts that must all score >= 70 for CONTRIBUTION_READY */
 export const REQUIRED_CONCEPTS: ConceptKey[] = [
@@ -181,8 +190,8 @@ export function processAnswer(
   aiFeedback: string,
   misconception: string | null = null,
 ): AnswerResult {
-  const question = getAssessmentQuestion(questionId);
-  if (!question) throw new Error(`Question ${questionId} not found`);
+  const question = getAssessmentQuestionForSession(questionId, sessionId);
+  if (!question) throw new AssessmentQuestionNotFoundError();
 
   const conceptKey = question.concept_key;
   const concept = getOrInitConcept(sessionId, conceptKey);

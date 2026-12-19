@@ -17,6 +17,8 @@ import {
   closeDb,
   upsertRepository,
   createSession,
+  insertAssessmentQuestion,
+  getAssessmentQuestion,
 } from "../../../server/db/database.js";
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -60,6 +62,7 @@ vi.mock("../../../server/services/watsonxService.js", () => ({
 
 const REPO_ID = "route-test-repo-l01";
 const SESSION_ID = "route-test-sess-l01";
+const OTHER_SESSION_ID = "route-test-sess-l01-other";
 const DIGEST_JSON = JSON.stringify({
   text: "REPOSITORY: https://github.com/test/l\nLanguage: TypeScript",
   importantFiles: [],
@@ -96,6 +99,22 @@ beforeAll(async () => {
     updated_at: now,
     mentor_state: "CHECK",
     overall_status: "LEARNING",
+  });
+
+  createSession({
+    id: OTHER_SESSION_ID,
+    repository_id: REPO_ID,
+    created_at: now,
+    updated_at: now,
+    mentor_state: "CHECK",
+    overall_status: "LEARNING",
+  });
+  insertAssessmentQuestion({
+    session_id: OTHER_SESSION_ID,
+    concept_key: "routing",
+    question_text: "Question owned by another session?",
+    correct_answer_hint: "hint",
+    created_at: Date.now(),
   });
 
   const learningRouter = (await import("../../../server/routes/learning.js")).default;
@@ -168,6 +187,31 @@ describe("POST /api/learning/:sessionId/answer", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ questionId: 1 }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects a question belonging to a different session", async () => {
+    const row = getDb().prepare(
+      "SELECT id FROM assessment_questions WHERE session_id = ?",
+    ).get(OTHER_SESSION_ID) as { id: number } | undefined;
+    if (!row) throw new Error("Missing cross-session question fixture");
+    const res = await fetch(`${baseUrl}/api/learning/${SESSION_ID}/answer`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ questionId: row.id, answer: "A valid answer" }),
+    });
+    expect(res.status).toBe(404);
+    const body = await res.json() as { data: null; error: string };
+    expect(body.error).toMatch(/question not found/i);
+    expect(getAssessmentQuestion(row.id)?.session_id).toBe(OTHER_SESSION_ID);
+  });
+
+  it("returns 400 for an overlong answer before calling AI", async () => {
+    const res = await fetch(`${baseUrl}/api/learning/${SESSION_ID}/answer`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ questionId: 1, answer: "a".repeat(4001) }),
     });
     expect(res.status).toBe(400);
   });

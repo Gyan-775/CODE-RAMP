@@ -1,170 +1,32 @@
-// client/src/pages/RoadmapPage.tsx
-// Screen 6: Learning Roadmap
-
-import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useSessionContext } from "../context/SessionContext.js";
-import { getProgress, getGaps } from "../api/client.js";
-import { LoadingSpinner } from "../components/LoadingSpinner.js";
-import { ErrorBanner } from "../components/ErrorBanner.js";
-import type { KnowledgeConcept, KnowledgeGap } from "../types/index.js";
-
-const CONCEPT_LABELS: Record<string, string> = {
-  repository_structure: "Repository Structure",
-  architecture: "Architecture",
-  routing: "Routing",
-  authentication: "Authentication",
-  business_logic: "Business Logic",
-  database: "Database",
-  testing: "Testing",
-  configuration: "Configuration",
-  deployment: "Deployment",
-  security: "Security",
-};
-
-function nextAction(concept: KnowledgeConcept, openGapKeys: Set<string>): string {
-  if (concept.current_score === null) return "Assess this concept in Check mode";
-  if (openGapKeys.has(concept.concept_key)) return "Resolve open gap — re-test in Check mode";
-  if ((concept.current_score ?? 0) < 50) return "Study and re-test — score is below 50";
-  if ((concept.current_score ?? 0) < 70) return "Practice more — score needs to reach 70 for readiness";
-  return "✓ No action needed";
-}
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faLock, faCheck, faArrowRight } from "@fortawesome/free-solid-svg-icons";
 
 export function RoadmapPage() {
   const navigate = useNavigate();
-  const { session } = useSessionContext();
-  const [concepts, setConcepts] = useState<KnowledgeConcept[]>([]);
-  const [openGaps, setOpenGaps] = useState<KnowledgeGap[]>([]);
-  const [overallScore, setOverallScore] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!session) return;
-    setLoading(true);
-    Promise.all([getProgress(session.id), getGaps(session.id)])
-      .then(([prog, gapData]) => {
-        // Sort weakest first (null treated as 0)
-        const sorted = [...prog.concepts].sort(
-          (a, b) => (a.current_score ?? 0) - (b.current_score ?? 0),
-        );
-        setConcepts(sorted);
-        setOverallScore(prog.overallScore);
-        setOpenGaps(gapData.openGaps);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load roadmap"))
-      .finally(() => setLoading(false));
-  }, [session]);
-
-  if (!session) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-gray-50">
-        <p className="text-gray-500 mb-3">No active session.</p>
-        <button onClick={() => navigate("/")} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm">Go to Home</button>
-      </div>
-    );
-  }
-
-  if (loading) return <div className="flex-1 bg-gray-50"><LoadingSpinner label="Loading roadmap…" /></div>;
-
-  const openGapKeys = new Set(openGaps.map((g) => g.concept_key));
-  const understood = concepts.filter((c) => (c.current_score ?? 0) >= 70).length;
-
+  const modules = [
+    ["01","Repository orientation","Find the entry point and understand the app shell","8 min","Done"],
+    ["02","Rendering pipeline","Trace movies[] through renderCards()","10 min","In progress"],
+    ["03","Filtering and navigation","Understand filterBy() and active states","9 min","Locked"],
+    ["04","Modal behavior","Follow openModal() and keyboard handling","8 min","Locked"],
+    ["05","Responsive styles","Map style.css breakpoints and layout rules","7 min","Locked"],
+    ["06","Safe first change","Apply a small change and verify it","10 min","Locked"],
+  ];
   return (
-    <div className="flex-1 overflow-auto bg-gray-50 p-6">
-      <div className="max-w-2xl mx-auto">
-        {/* Header */}
-        <div className="mb-5">
-          <h1 className="text-xl font-bold text-gray-900">Learning Roadmap</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Concepts ordered by priority — weakest first.</p>
-        </div>
-
-        {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
-
-        {/* Progress summary */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 mb-5">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-sm font-medium text-gray-700">Overall Progress</p>
-            <p className="text-sm font-bold text-indigo-600">{understood}/{concepts.length} concepts ≥ 70</p>
-          </div>
-          <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-indigo-500 rounded-full transition-all"
-              style={{ width: concepts.length > 0 ? `${(understood / concepts.length) * 100}%` : "0%" }}
-            />
-          </div>
-          <p className="text-xs text-gray-400 mt-1">Overall score: {overallScore}</p>
-        </div>
-
-        {/* Concept roadmap items */}
-        <div className="space-y-3">
-          {concepts.map((c, i) => {
-            const score = c.current_score;
-            const hasGap = openGapKeys.has(c.concept_key);
-            const action = nextAction(c, openGapKeys);
-            const isComplete = score !== null && score >= 70 && !hasGap;
-
-            return (
-              <div
-                key={c.concept_key}
-                className={`bg-white rounded-xl border shadow-sm p-4 flex items-start gap-4 ${
-                  hasGap ? "border-red-200" : isComplete ? "border-emerald-200" : "border-gray-200"
-                }`}
-              >
-                {/* Priority number */}
-                <div className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                  isComplete ? "bg-emerald-100 text-emerald-700" : hasGap ? "bg-red-100 text-red-600" : "bg-gray-100 text-gray-600"
-                }`}>
-                  {isComplete ? "✓" : i + 1}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <p className="font-medium text-sm text-gray-800">
-                      {CONCEPT_LABELS[c.concept_key] ?? c.concept_key}
-                    </p>
-                    {hasGap && (
-                      <span className="text-xs bg-red-100 text-red-600 rounded px-1.5 py-0.5">Open Gap</span>
-                    )}
-                  </div>
-
-                  {/* Score bar */}
-                  <div className="flex items-center gap-2 mt-1">
-                    <div className="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          isComplete ? "bg-emerald-400" : hasGap ? "bg-red-400" : "bg-indigo-400"
-                        }`}
-                        style={{ width: score !== null ? `${score}%` : "0%" }}
-                      />
-                    </div>
-                    <span className="text-xs text-gray-500 shrink-0">{score ?? "—"}</span>
-                  </div>
-
-                  <p className="mt-1 text-xs text-gray-500">{action}</p>
-                </div>
-
-                {!isComplete && (
-                  <button
-                    onClick={() => navigate("/mentor")}
-                    className="shrink-0 text-xs bg-indigo-50 text-indigo-600 border border-indigo-200 rounded-lg px-2 py-1 hover:bg-indigo-100"
-                  >
-                    Practice
-                  </button>
-                )}
+    <div className="page roadmap-page">
+      <div className="page-header"><div><h1 className="page-title">Learning roadmap</h1><p className="page-subtitle">6 modules · ~52 min</p></div><div className="roadmap-progress"><div><span className="mono">2/6</span><div className="progress-track"><span style={{width:"33%"}}/></div></div></div></div>
+      <div className="roadmap-grid">
+        <main className="roadmap-main">
+          {modules.map((module,index)=>(
+            <article className={`module-card ${module[4]==="In progress"?"expanded":module[4]==="Locked"?"locked":""}`} key={module[0]}>
+              <div className="module-timeline"><span className="mono">{module[0]}</span></div>
+              <div className="module-content"><div className="module-heading"><div><h2>{module[1]}</h2><p>{module[2]}</p></div><div className="module-meta"><em className="mono">{module[3]}</em><span className={`status-pill ${module[4]==="Done"?"":module[4]==="In progress"?"sky":""}`}>{module[4]==="Locked"&&<FontAwesomeIcon icon={faLock}/>}<i/> {module[4]}</span></div></div>
+                {module[4]==="In progress" && <><div className="module-checklist"><label><input type="checkbox" defaultChecked/><span>Read <code className="inline-code">index.html:20–48</code></span></label><label><input type="checkbox"/><span>Trace <code className="inline-code">renderCards()</code> in <code className="inline-code">script.js:118</code></span></label><label><input type="checkbox"/><span>Explain the card lifecycle in the mentor</span></label></div><button className="button primary" onClick={()=>navigate("/mentor")}>Continue <FontAwesomeIcon icon={faArrowRight}/></button></>}
               </div>
-            );
-          })}
-        </div>
-
-        {concepts.length === 0 && (
-          <div className="text-center py-12">
-            <p className="text-gray-400 text-sm">No concepts to show yet.</p>
-            <button onClick={() => navigate("/mentor")} className="mt-3 text-sm text-indigo-600 underline">
-              Start with the AI Mentor
-            </button>
-          </div>
-        )}
+            </article>
+          ))}
+        </main>
+        <aside className="roadmap-rail"><section className="card"><div className="card-header"><h2 className="card-title">Skills you'll gain</h2></div><div className="card-body skill-tags"><span>DOM traversal</span><span>Data rendering</span><span>Event handlers</span><span>CSS grid</span><span>Security review</span></div></section><section className="card"><div className="card-header"><h2 className="card-title">Quiz score so far</h2></div><div className="card-body rail-stat"><b className="mono">78%</b><div className="progress-track"><span style={{width:"78%"}}/></div></div></section><section className="card"><div className="card-header"><h2 className="card-title">Time spent today</h2></div><div className="card-body rail-stat"><b className="mono">18:42</b></div></section></aside>
       </div>
     </div>
   );

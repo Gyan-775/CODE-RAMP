@@ -6,7 +6,7 @@
  * Covers:
  *   - AI_PROVIDER=gemini routes to geminiChat
  *   - AI_PROVIDER=watsonx routes to watsonxChat
- *   - default (no AI_PROVIDER set) routes to gemini
+ *   - default (no AI_PROVIDER set) routes to the configured key's provider
  *   - unknown AI_PROVIDER → throws Error
  *   - mentor service uses the Gemini provider when AI_PROVIDER=gemini
  */
@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockGeminiChat = vi.fn().mockResolvedValue({ answer: "gemini-response" });
 const mockWatsonxChat = vi.fn().mockResolvedValue({ answer: "watsonx-response" });
+const mockNvidiaChat = vi.fn().mockResolvedValue({ answer: "nvidia-response" });
 
 vi.mock("../../server/services/geminiService.js", () => ({
   geminiChat: mockGeminiChat,
@@ -26,6 +27,10 @@ vi.mock("../../server/services/geminiService.js", () => ({
     constructor(msg: string) { super(msg); this.name = "GeminiError"; }
   },
   clearGeminiClient: vi.fn(),
+}));
+
+vi.mock("../../server/services/nvidiaService.js", () => ({
+  nvidiaChat: mockNvidiaChat,
 }));
 
 vi.mock("../../server/services/watsonxService.js", () => ({
@@ -47,10 +52,12 @@ const TEST_MESSAGES: ChatMessage[] = [
 beforeEach(() => {
   mockGeminiChat.mockClear();
   mockWatsonxChat.mockClear();
+  mockNvidiaChat.mockClear();
 });
 
 afterEach(() => {
   delete process.env["AI_PROVIDER"];
+  delete process.env["GEMINI_API_KEY"];
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -76,12 +83,21 @@ describe("aiProvider.chat — provider routing", () => {
     expect(mockGeminiChat).not.toHaveBeenCalled();
   });
 
-  it("defaults to gemini when AI_PROVIDER is not set", async () => {
+  it("defaults to NVIDIA when AI_PROVIDER is not set", async () => {
     delete process.env["AI_PROVIDER"];
     const { chat } = await import("../../server/services/aiProvider.js");
 
     await chat(TEST_MESSAGES);
-    expect(mockGeminiChat).toHaveBeenCalledTimes(1);
+    expect(mockNvidiaChat).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes FreeLLMAPI to the OpenAI-compatible provider adapter", async () => {
+    process.env["AI_PROVIDER"] = "freellmapi";
+    const { chat } = await import("../../server/services/aiProvider.js");
+
+    await chat(TEST_MESSAGES);
+    expect(mockNvidiaChat).toHaveBeenCalledTimes(1);
+    expect(mockGeminiChat).not.toHaveBeenCalled();
   });
 
   it("throws when AI_PROVIDER is an unknown value", async () => {
@@ -96,7 +112,7 @@ describe("aiProvider.chat — provider routing", () => {
     const { chat } = await import("../../server/services/aiProvider.js");
 
     await chat(TEST_MESSAGES);
-    expect(mockGeminiChat).toHaveBeenCalledWith(TEST_MESSAGES, undefined);
+    expect(mockGeminiChat).toHaveBeenCalledWith(TEST_MESSAGES, { timeoutMs: 30000 });
   });
 
   it("passes opts through to the provider", async () => {
@@ -104,7 +120,7 @@ describe("aiProvider.chat — provider routing", () => {
     const { chat } = await import("../../server/services/aiProvider.js");
 
     await chat(TEST_MESSAGES, { maxNewTokens: 512 });
-    expect(mockGeminiChat).toHaveBeenCalledWith(TEST_MESSAGES, { maxNewTokens: 512 });
+    expect(mockGeminiChat).toHaveBeenCalledWith(TEST_MESSAGES, { maxNewTokens: 512, timeoutMs: 30000 });
   });
 
   it("returns the provider response as-is", async () => {

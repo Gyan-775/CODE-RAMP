@@ -3,6 +3,7 @@ import {
   fetchRepoData,
   parseGitHubUrl,
   GitHubServiceError,
+  clearGitHubCache,
 } from "../../server/services/githubService.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -20,11 +21,19 @@ function makeOkResponse(body: unknown): Response {
   } as unknown as Response;
 }
 
-function makeErrorResponse(status: number): Response {
+function makeErrorResponse(
+  status: number,
+  headers: Record<string, string> = {},
+  body: unknown = {},
+): Response {
   return {
     ok: false,
     status,
-    json: () => Promise.resolve({}),
+    headers: new Headers(headers),
+    clone() {
+      return this;
+    },
+    json: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -63,6 +72,7 @@ const MOCK_PKG = { content: PKG_CONTENT + "\n", encoding: "base64" };
 
 beforeEach(() => {
   mockFetch.mockReset();
+  clearGitHubCache();
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -82,6 +92,16 @@ describe("parseGitHubUrl", () => {
 
   it("parses a URL with .git suffix", () => {
     const r = parseGitHubUrl("https://github.com/expressjs/express.git");
+    expect(r).toEqual({ owner: "expressjs", repo: "express" });
+  });
+
+  it("parses a repository page URL with extra path segments", () => {
+    const r = parseGitHubUrl("https://github.com/Adia12528/Kramik_Ai_blockchain_project/actions");
+    expect(r).toEqual({ owner: "Adia12528", repo: "Kramik_Ai_blockchain_project" });
+  });
+
+  it("ignores query strings and hashes on a repository page URL", () => {
+    const r = parseGitHubUrl("https://github.com/expressjs/express/issues?q=is%3Aopen#top");
     expect(r).toEqual({ owner: "expressjs", repo: "express" });
   });
 
@@ -107,6 +127,8 @@ describe("parseGitHubUrl", () => {
 
 describe("fetchRepoData", () => {
   it("returns typed RepoData on success", async () => {
+    const previous = process.env["GITHUB_TOKEN"];
+    delete process.env["GITHUB_TOKEN"];
     // Call order: meta, tree, README, package.json
     mockFetch
       .mockResolvedValueOnce(makeOkResponse(MOCK_META))      // metadata
@@ -124,6 +146,9 @@ describe("fetchRepoData", () => {
     expect(data.topics).toEqual(["typescript", "test"]);
     expect(data.default_branch).toBe("main");
     expect(data.isDemo).toBe(false);
+    expect(mockFetch.mock.calls[0]?.[1]?.headers).not.toHaveProperty("Authorization");
+    if (previous === undefined) delete process.env["GITHUB_TOKEN"];
+    else process.env["GITHUB_TOKEN"] = previous;
   });
 
   it("includes tree entries up to MAX_TREE_ENTRIES", async () => {
@@ -180,10 +205,72 @@ describe("fetchRepoData", () => {
   });
 
   it("throws GitHubServiceError on 403 rate limit", async () => {
-    mockFetch.mockResolvedValueOnce(makeErrorResponse(403));
-    await expect(fetchRepoData("some", "repo")).rejects.toThrow(
-      GitHubServiceError,
-    );
+    mockFetch.mockResolvedValueOnce(makeErrorResponse(403, {
+      "x-ratelimit-remaining": "0",
+      "x-ratelimit-reset": `${Math.floor(Date.now() / 1000) + 60}`,
+    }));
+    await expect(fetchRepoData("some", "repo")).rejects.toMatchObject({
+      kind: "rate_limit",
+      statusCode: 403,
+    });
+  });
+
+  it("uses the configured token and GitHub API headers for every request", async () => {
+    const previous = process.env["GITHUB_TOKEN"];
+    process.env["GITHUB_TOKEN"] = "test-token";
+    mockFetch
+      .mockResolvedValueOnce(makeOkResponse(MOCK_META))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_TREE))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_README))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_PKG));
+
+    await fetchRepoData("expressjs", "express");
+
+    expect(mockFetch).toHaveBeenCalledTimes(4);
+    for (const [url, init] of mockFetch.mock.calls) {
+      expect(url).toContain("api.github.com");
+      expect(init.headers).toMatchObject({
+        Authorization: "Bearer test-token",
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      });
+    }
+    if (previous === undefined) delete process.env["GITHUB_TOKEN"];
+    else process.env["GITHUB_TOKEN"] = previous;
+  });
+
+  it("distinguishes invalid credentials from rate limits", async () => {
+    process.env["GITHUB_TOKEN"] = "invalid-token";
+    mockFetch.mockResolvedValueOnce(makeErrorResponse(401));
+
+    await expect(fetchRepoData("some", "repo")).rejects.toMatchObject({
+      kind: "authentication",
+      statusCode: 502,
+    });
+    delete process.env["GITHUB_TOKEN"];
+  });
+
+  it("distinguishes secondary limits and exposes safe retry timing", async () => {
+    mockFetch.mockResolvedValueOnce(makeErrorResponse(403, {
+      "retry-after": "30",
+    }, { message: "You have exceeded a secondary rate limit." }));
+
+    await expect(fetchRepoData("some", "repo")).rejects.toMatchObject({
+      kind: "secondary_rate_limit",
+      retryAfterSeconds: 30,
+    });
+  });
+
+  it("reuses a successful repository fetch within the cache TTL", async () => {
+    mockFetch
+      .mockResolvedValueOnce(makeOkResponse(MOCK_META))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_TREE))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_README))
+      .mockResolvedValueOnce(makeOkResponse(MOCK_PKG));
+
+    await fetchRepoData("expressjs", "express");
+    await fetchRepoData("expressjs", "express");
+    expect(mockFetch).toHaveBeenCalledTimes(4);
   });
 
   it("sets canonical github_url", async () => {

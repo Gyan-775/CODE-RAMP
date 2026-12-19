@@ -1,103 +1,31 @@
-// client/src/pages/KnowledgeMapPage.tsx
-// Screen 4: Knowledge Gap Map
-
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faCode, faMagnifyingGlass, faMinus, faPlus, faExpand, faArrowRight } from "@fortawesome/free-solid-svg-icons";
 import { useNavigate } from "react-router-dom";
-import { useSessionContext } from "../context/SessionContext.js";
-import { getProgress } from "../api/client.js";
-import { KnowledgeConceptCard } from "../components/KnowledgeConceptCard.js";
-import { LoadingSpinner } from "../components/LoadingSpinner.js";
-import { ErrorBanner } from "../components/ErrorBanner.js";
-import type { KnowledgeConcept } from "../types/index.js";
 
 export function KnowledgeMapPage() {
   const navigate = useNavigate();
-  const { session } = useSessionContext();
-  const [concepts, setConcepts] = useState<KnowledgeConcept[]>([]);
-  const [overallScore, setOverallScore] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!session) return;
-    setLoading(true);
-    getProgress(session.id)
-      .then((data) => {
-        setConcepts(data.concepts);
-        setOverallScore(data.overallScore);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load knowledge data"))
-      .finally(() => setLoading(false));
-  }, [session]);
-
-  const handlePractice = (conceptKey: string) => {
-    void conceptKey; // navigate to mentor with context
-    navigate("/mentor");
-  };
-
-  if (!session) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-gray-50">
-        <p className="text-gray-500 mb-3">No active session.</p>
-        <button onClick={() => navigate("/")} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm">Go to Home</button>
-      </div>
-    );
-  }
-
-  if (loading) return <div className="flex-1 bg-gray-50"><LoadingSpinner label="Loading knowledge map…" /></div>;
-  if (error) return <div className="flex-1 bg-gray-50 p-6"><ErrorBanner message={error} onRetry={() => window.location.reload()} /></div>;
-
-  const assessed = concepts.filter((c) => c.current_score !== null).length;
-
+  const [selected, setSelected] = useState("script.js");
+  const nodes = [
+    ["index.html","Entry","142 LOC","unread"],
+    ["style.css","Entry","418 LOC","read"],
+    ["script.js","Application","286 LOC","hotspot"],
+    ["movies[]","Data","48 entries","read"],
+  ];
   return (
-    <div className="flex-1 overflow-auto bg-gray-50 p-6">
-      <div className="max-w-3xl mx-auto">
-        {/* Header */}
-        <div className="mb-5">
-          <h1 className="text-xl font-bold text-gray-900">Knowledge Map</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Application-generated onboarding indicators. Not a formal assessment.
-          </p>
+    <div className="knowledge-layout">
+      <div className="knowledge-main">
+        <div className="canvas-toolbar"><div className="segmented canvas-view"><button className="active">Graph</button><button>Tree</button><button>List</button></div><select><option>Group by: Layer</option></select><label className="canvas-search"><FontAwesomeIcon icon={faMagnifyingGlass}/><input placeholder="Filter files…"/></label><div className="zoom-controls"><button><FontAwesomeIcon icon={faMinus}/></button><span className="mono">100%</span><button><FontAwesomeIcon icon={faPlus}/></button><button>Fit</button></div></div>
+        <div className="knowledge-canvas">
+          <div className="canvas-region region-entry"><span>Entry</span><button className={selected==="index.html"?"node selected":""} onClick={()=>setSelected("index.html")}><FontAwesomeIcon icon={faCode}/><b className="mono">index.html</b><small>142 LOC</small></button><button className={selected==="style.css"?"node selected":""} onClick={()=>setSelected("style.css")}><FontAwesomeIcon icon={faCode}/><b className="mono">style.css</b><small>418 LOC</small></button></div>
+          <div className="canvas-arrow">→</div>
+          <div className="canvas-region region-app"><span>Application</span><button className={selected==="script.js"?"node hotspot selected":"node hotspot"} onClick={()=>setSelected("script.js")}><FontAwesomeIcon icon={faCode}/><b className="mono">script.js</b><small>286 LOC</small><i /></button></div>
+          <div className="canvas-arrow">→</div>
+          <div className="canvas-region region-data"><span>Data</span><button className={selected==="movies[]"?"node selected":""} onClick={()=>setSelected("movies[]")}><FontAwesomeIcon icon={faCode}/><b className="mono">movies[]</b><small>48 entries</small></button></div>
+          <div className="canvas-legend"><span><i className="unread"/>Unread</span><span><i className="read"/>Read</span><span><i className="hotspot"/>Hotspot</span><span><i className="risk"/>Risk</span></div>
         </div>
-
-        {/* Overall progress */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 mb-5">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-sm font-medium text-gray-700">Overall Score</p>
-            <span className="text-2xl font-bold text-indigo-600">{overallScore}</span>
-          </div>
-          <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-indigo-500 rounded-full transition-all"
-              style={{ width: `${overallScore}%` }}
-            />
-          </div>
-          <p className="text-xs text-gray-400 mt-1">
-            {assessed} of {concepts.length} concepts assessed
-          </p>
-        </div>
-
-        {/* Concept grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {concepts.map((c) => (
-            <KnowledgeConceptCard
-              key={c.concept_key}
-              concept={c}
-              onPractice={handlePractice}
-              showBaseline
-            />
-          ))}
-        </div>
-
-        {concepts.length === 0 && (
-          <div className="text-center py-12">
-            <p className="text-gray-400 text-sm">No concepts assessed yet.</p>
-            <button onClick={() => navigate("/mentor")} className="mt-3 text-sm text-indigo-600 underline">
-              Start learning in the Mentor
-            </button>
-          </div>
-        )}
       </div>
+      <aside className="knowledge-inspector"><div className="inspector-header"><h2 className="mono">{selected}</h2><span className={`role-tag ${selected==="script.js"?"js":selected==="style.css"?"css":"html"}`}>{selected==="movies[]"?"data":selected==="style.css"?"styles":"source"}</span></div><div className="inspector-body"><dl><div><dt>Lines</dt><dd className="mono">{selected==="script.js"?"286":selected==="style.css"?"418":"142"}</dd></div><div><dt>Changed</dt><dd className="mono">3d ago</dd></div></dl><h3>Imports</h3><div className="inspector-links"><code>movies.js</code><code>style.css</code></div><h3>Imported by</h3><div className="inspector-links"><code>index.html</code></div><h3>Exports / functions</h3><div className="function-list"><button><code>renderCards()</code><span className="mono">118</span></button><button><code>filterBy()</code><span className="mono">164</span></button><button><code>openModal()</code><span className="mono">201</span></button></div><p className="inspector-summary">This file owns the catalogue, filtering, and modal lifecycle. Start with renderCards() before changing card markup.</p><button className="button secondary full" onClick={()=>navigate("/mentor")}>Open in mentor</button><button className="button primary full" onClick={()=>navigate("/roadmap")}>Mark as understood</button></div></aside>
     </div>
   );
 }

@@ -38,9 +38,12 @@ export class GeminiError extends Error {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const DEFAULT_MODEL = "gemini-3.8-flash";
+const DEFAULT_MAX_OUTPUT_TOKENS = 1024;
+const MAX_OUTPUT_TOKENS = 1024;
+const DEFAULT_TIMEOUT_MS = 45_000;
 
 /** Maximum number of retry attempts for transient errors (503/UNAVAILABLE) */
-const MAX_RETRIES = 2;
+const MAX_RETRIES = 1;
 /** Base delay in ms for exponential backoff; doubles each retry */
 const RETRY_BASE_DELAY_MS = 600;
 
@@ -168,20 +171,37 @@ function convertMessages(messages: ChatMessage[]): {
 async function callGeminiApi(
   messages: ChatMessage[],
   modelId: string,
+  maxOutputTokens: number,
+  timeoutMs: number,
 ): Promise<string> {
   const client = getClient();
   const { systemInstruction, history, lastUserText } = convertMessages(messages);
 
   try {
-    const chatSession = client.chats.create({
+    const request = client.models.generateContent({
       model: modelId,
-      ...(systemInstruction ? { config: { systemInstruction } } : {}),
-      history,
+      contents: [
+        ...history,
+        { role: "user", parts: [{ text: lastUserText }] },
+      ],
+      config: {
+        ...(systemInstruction ? { systemInstruction } : {}),
+        maxOutputTokens,
+      },
     });
-
-    const result = await chatSession.sendMessage({
-      message: lastUserText,
+    let timeoutHandle: ReturnType<typeof setTimeout>;
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutHandle = setTimeout(
+        () => reject(new GeminiError("Gemini request timed out.", 504)),
+        timeoutMs,
+      );
     });
+    let result: Awaited<typeof request>;
+    try {
+      result = await Promise.race([request, timeout]);
+    } finally {
+      clearTimeout(timeoutHandle!);
+    }
 
     const text = result.text;
     if (typeof text !== "string" || text.trim() === "") {
@@ -195,16 +215,22 @@ async function callGeminiApi(
     // Wrap SDK errors
     const message = err instanceof Error ? err.message : String(err);
 
-    // Transient 503 / rate-limit / quota errors are retryable
+    // Service outages are transient. Daily free-tier quota exhaustion is not
+    // retryable and should not trigger another request attempt.
     const is503 = /503|unavailable|service.?unavailable|temporarily/i.test(message);
-    const isRateLimit = /quota|rate.limit|429/i.test(message);
+    const isDailyQuota = /generate_content_free_tier_requests|per.?day|retry in \d+h/i.test(message);
+    const isRateLimit = !isDailyQuota && /quota|rate.limit|429/i.test(message);
     const isRetryable = is503 || isRateLimit;
     const statusCode = /429/.test(message) ? 429 : /503/.test(message) ? 503 : undefined;
 
     throw new GeminiError(
-      is503
-        ? "Gemini is temporarily unavailable. Please try again in a moment."
-        : `Gemini API error: ${message}`,
+      isDailyQuota
+        ? "Gemini daily free-tier quota is exhausted. Try again after the quota resets or use a different AI provider."
+        : is503
+          ? "Gemini is temporarily unavailable. Please try again in a moment."
+        : isRateLimit
+          ? "Gemini request rate limit reached."
+          : "Gemini request failed. Check the provider configuration and try again.",
       statusCode,
       isRetryable,
     );
@@ -223,11 +249,13 @@ async function callGeminiApi(
 async function callGeminiApiWithRetry(
   messages: ChatMessage[],
   modelId: string,
+  maxOutputTokens: number,
+  timeoutMs: number,
 ): Promise<string> {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
-      return await callGeminiApi(messages, modelId);
+      return await callGeminiApi(messages, modelId, maxOutputTokens, timeoutMs);
     } catch (err) {
       lastErr = err;
       if (err instanceof GeminiError && err.isRetryable && attempt < MAX_RETRIES) {
@@ -256,12 +284,24 @@ export async function geminiChat<T = unknown>(
   messages: ChatMessage[],
   opts: ChatOptions = {},
 ): Promise<T> {
-  void opts; // maxNewTokens has no equivalent in Gemini API; Gemini manages output length
   const modelId = process.env["GEMINI_MODEL"] ?? DEFAULT_MODEL;
+  const maxOutputTokens = Math.min(
+    Math.max(Math.floor(opts.maxNewTokens ?? DEFAULT_MAX_OUTPUT_TOKENS), 64),
+    MAX_OUTPUT_TOKENS,
+  );
+  const timeoutMs = Math.max(
+    1_000,
+    Number(opts.timeoutMs ?? process.env["AI_TIMEOUT_MS"] ?? DEFAULT_TIMEOUT_MS),
+  );
 
   let rawContent: string;
   try {
-    rawContent = await callGeminiApiWithRetry(messages, modelId);
+    rawContent = await callGeminiApiWithRetry(
+      messages,
+      modelId,
+      maxOutputTokens,
+      timeoutMs,
+    );
   } catch (err) {
     throw err;
   }
@@ -290,7 +330,12 @@ export async function geminiChat<T = unknown>(
 
     let retryContent: string;
     try {
-      retryContent = await callGeminiApiWithRetry(stricterMessages, modelId);
+      retryContent = await callGeminiApiWithRetry(
+        stricterMessages,
+        modelId,
+        maxOutputTokens,
+        timeoutMs,
+      );
     } catch (err) {
       throw err;
     }
@@ -299,8 +344,7 @@ export async function geminiChat<T = unknown>(
       return extractJson(retryContent) as T;
     } catch {
       throw new GeminiError(
-        "Gemini response could not be parsed as JSON after retry. " +
-          `Raw content: ${retryContent.slice(0, 200)}`,
+        "Gemini response could not be parsed as JSON after retry.",
       );
     }
   }

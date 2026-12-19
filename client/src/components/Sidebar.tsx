@@ -4,9 +4,10 @@
 
 import { NavLink } from "react-router-dom";
 import { useSessionContext } from "../context/SessionContext.js";
+import { useTheme } from "../context/ThemeContext.js";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Home", icon: "🏠", step: null, requiresSession: false },
+  { to: "/", label: "Home", icon: "⌂", step: null, requiresSession: false },
   { to: "/dashboard", label: "Understand Codebase", icon: "📊", step: 1, requiresSession: true },
   { to: "/mentor", label: "AI Mentor", icon: "🤖", step: 2, requiresSession: true },
   { to: "/knowledge", label: "Knowledge Map", icon: "🧠", step: 3, requiresSession: true },
@@ -18,19 +19,23 @@ const NAV_ITEMS = [
 
 export function Sidebar() {
   const { analysis, session } = useSessionContext();
+  const { theme, setTheme } = useTheme();
   const hasSession = !!(analysis && session);
 
   return (
-    <nav className="flex flex-col w-60 min-h-screen bg-gray-900 text-gray-100 shrink-0">
+    <nav className="flex flex-col w-64 h-screen bg-[#202832] text-gray-100 shrink-0 border-r border-[#303b47]">
       {/* Logo */}
       <div className="px-5 py-5 border-b border-gray-700">
-        <span className="text-xl font-bold text-white">CodeRamp</span>
-        <p className="text-xs text-gray-400 mt-0.5">Codebase Onboarding</p>
+        <div className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#d9c9a8] text-sm font-black text-[#202832]">C</span>
+          <span className="text-xl font-semibold tracking-tight text-white">CodeRamp</span>
+        </div>
+        <p className="text-xs text-[#aeb8c1] mt-2">A field guide for unfamiliar code.</p>
       </div>
 
       {/* Session indicator */}
       {hasSession && (
-        <div className="mx-3 mt-3 rounded-lg bg-indigo-900 border border-indigo-700 px-3 py-2">
+        <div className="mx-3 mt-4 rounded-lg bg-[#293542] border border-[#3a4856] px-3 py-3">
           <p className="text-xs text-indigo-300 font-medium truncate">
             {analysis.repo.owner}/{analysis.repo.name}
           </p>
@@ -57,7 +62,7 @@ export function Sidebar() {
               className={({ isActive }) =>
                 `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors
                  ${disabled ? "opacity-35 pointer-events-none cursor-not-allowed" : ""}
-                 ${isActive ? "bg-indigo-600 text-white" : "text-gray-300 hover:bg-gray-800 hover:text-white"}`
+                 ${isActive ? "bg-[#5367bd] text-white" : "text-[#c0c9d1] hover:bg-[#2b3742] hover:text-white"}`
               }
               title={disabled ? "Analyze a repository first" : undefined}
               aria-disabled={disabled}
@@ -77,8 +82,19 @@ export function Sidebar() {
       </div>
 
       {/* Footer */}
-      <div className="px-5 py-3 border-t border-gray-700">
-        <p className="text-xs text-gray-500">IBM Bob 2.0 Hackathon</p>
+      <div className="px-5 py-4 border-t border-[#303b47]">
+        <button
+          type="button"
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          className="w-full mb-3 flex items-center justify-between rounded-lg border border-[#3a4856] bg-[#293542] px-3 py-2 text-xs text-[#d7dde3] transition-colors hover:bg-[#344452]"
+          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+        >
+          <span>{theme === "dark" ? "Light appearance" : "Dark appearance"}</span>
+          <span className={`theme-switch ${theme === "dark" ? "theme-switch-active" : ""}`} aria-hidden="true">
+            <span />
+          </span>
+        </button>
+        <p className="text-[11px] text-[#84919c]">Understand · Prove · Ship safely</p>
       </div>
     </nav>
   );

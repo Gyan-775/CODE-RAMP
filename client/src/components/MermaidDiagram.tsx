@@ -3,6 +3,7 @@
 // Falls back to a <pre> block if rendering fails.
 
 import { useEffect, useRef, useState } from "react";
+import { useTheme } from "../context/ThemeContext.js";
 
 interface Props {
   chart: string;
@@ -15,7 +16,7 @@ async function getMermaid() {
   const mod = await import("mermaid");
   const m = mod.default;
   if (!_mermaidInitialized) {
-    m.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "loose" });
+    m.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
     _mermaidInitialized = true;
   }
   return m;
@@ -24,6 +25,7 @@ async function getMermaid() {
 export function MermaidDiagram({ chart, className = "" }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const { theme } = useTheme();
 
   useEffect(() => {
     if (!chart.trim() || !containerRef.current) return;
@@ -32,6 +34,12 @@ export function MermaidDiagram({ chart, className = "" }: Props) {
     getMermaid()
       .then(async (m) => {
         if (cancelled || !containerRef.current) return;
+        m.initialize({
+          startOnLoad: false,
+          theme: theme === "dark" ? "dark" : "neutral",
+          securityLevel: "strict",
+          fontFamily: "Segoe UI, Helvetica Neue, Arial, sans-serif",
+        });
         const id = `mermaid-${Math.random().toString(36).slice(2)}`;
         const { svg } = await m.render(id, chart);
         if (!cancelled && containerRef.current) {
@@ -45,7 +53,7 @@ export function MermaidDiagram({ chart, className = "" }: Props) {
       });
 
     return () => { cancelled = true; };
-  }, [chart]);
+  }, [chart, theme]);
 
   if (error) {
     return (

@@ -223,6 +223,23 @@ describe("processAnswer — score transitions", () => {
     const concept = getOrInitConcept("sess-k01", "authentication");
     expect(concept.baseline_score).not.toBeNull();
   });
+
+  it("rejects a question created for another session", () => {
+    createSession({ ...SESSION, id: "sess-k02" });
+    const otherSessionQuestionId = createQuestion("sess-k02", "routing", "Other session?", "hint");
+
+    expect(() => processAnswer(
+      "sess-k01",
+      otherSessionQuestionId,
+      "answer",
+      true,
+      "Correct",
+    )).toThrow(/question not found for this session/i);
+
+    const attempts = getDb().prepare("SELECT COUNT(*) AS count FROM assessment_attempts")
+      .get() as { count: number };
+    expect(attempts.count).toBe(0);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

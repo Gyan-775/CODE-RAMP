@@ -19,15 +19,8 @@
 // Types
 // ─────────────────────────────────────────────────────────────────────────────
 
-export interface ChatMessage {
-  role: "system" | "user" | "assistant";
-  content: string | Array<{ type: "text"; text: string }>;
-}
-
-export interface ChatOptions {
-  /** Override the default max_new_tokens for this call */
-  maxNewTokens?: number;
-}
+export type { ChatMessage, ChatOptions } from "./aiTypes.js";
+import type { ChatMessage, ChatOptions } from "./aiTypes.js";
 
 export class WatsonxError extends Error {
   constructor(
@@ -282,8 +275,7 @@ export async function chat<T = unknown>(
       return extractJson(retryContent) as T;
     } catch {
       throw new WatsonxError(
-        "watsonx.ai response could not be parsed as JSON after retry. " +
-          `Raw content: ${retryContent.slice(0, 200)}`,
+        "watsonx.ai response could not be parsed as JSON after retry.",
       );
     }
   }

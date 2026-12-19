@@ -1,109 +1,22 @@
-// client/src/pages/SecurityPage.tsx
-// Screen 5: Security Preflight Findings
-
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { useSessionContext } from "../context/SessionContext.js";
-import { getSecurityFindings } from "../api/client.js";
-import { SecurityFindingCard } from "../components/SecurityFindingCard.js";
-import { LoadingSpinner } from "../components/LoadingSpinner.js";
-import { ErrorBanner } from "../components/ErrorBanner.js";
-import type { SecurityFinding } from "../types/index.js";
-
-const SEVERITY_ORDER = ["high", "medium", "low", "info"] as const;
+import { useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faMagnifyingGlass, faRotate, faDownload, faXmark, faCopy } from "@fortawesome/free-solid-svg-icons";
 
 export function SecurityPage() {
-  const navigate = useNavigate();
-  const { analysis } = useSessionContext();
-  const [findings, setFindings] = useState<SecurityFinding[]>([]);
-  const [disclaimer, setDisclaimer] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!analysis) return;
-    setLoading(true);
-    getSecurityFindings(analysis.repoId)
-      .then((d) => {
-        setFindings(d.findings);
-        setDisclaimer(d.disclaimer);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load findings"))
-      .finally(() => setLoading(false));
-  }, [analysis]);
-
-  if (!analysis) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-gray-50">
-        <p className="text-gray-500 mb-3">No active session.</p>
-        <button onClick={() => navigate("/")} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm">Go to Home</button>
-      </div>
-    );
-  }
-
-  if (loading) return <div className="flex-1 bg-gray-50"><LoadingSpinner label="Loading security findings…" /></div>;
-
+  const [drawer, setDrawer] = useState(true);
+  const findings = [
+    ["Medium","Unsanitised innerHTML","script.js:142","Injection","Open"],
+    ["Low","Missing Subresource Integrity","index.html:26","Config","Open"],
+    ["Low","Broad CSS selector","style.css:88","Config","Acknowledged"],
+    ["Low","No CSP meta tag","index.html:7","Config","Open"],
+  ];
   return (
-    <div className="flex-1 overflow-auto bg-gray-50 p-6">
-      <div className="max-w-3xl mx-auto">
-        {/* Header */}
-        <div className="mb-5">
-          <h1 className="text-xl font-bold text-gray-900">Security Preflight</h1>
-          <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
-            ⚠️ {disclaimer || "Potential risks detected by automated checks. Not a security audit."}
-          </p>
-        </div>
-
-        {error && <ErrorBanner message={error} />}
-
-        {/* Summary */}
-        {findings.length > 0 && (
-          <div className="flex gap-3 mb-5">
-            {SEVERITY_ORDER.map((sev) => {
-              const count = findings.filter((f) => f.severity === sev).length;
-              if (count === 0) return null;
-              return (
-                <div key={sev} className="bg-white border border-gray-200 rounded-xl px-4 py-2 text-center shadow-sm">
-                  <p className={`text-xl font-bold ${
-                    sev === "high" ? "text-red-500" :
-                    sev === "medium" ? "text-amber-500" :
-                    sev === "low" ? "text-yellow-500" : "text-blue-500"
-                  }`}>{count}</p>
-                  <p className="text-xs text-gray-500 capitalize">{sev}</p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Grouped findings */}
-        {findings.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-3xl mb-3">✅</p>
-            <p className="text-gray-600 font-medium">No security findings detected</p>
-            <p className="text-sm text-gray-400 mt-1">Automated checks found no obvious issues.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {SEVERITY_ORDER.map((sev) => {
-              const group = findings.filter((f) => f.severity === sev);
-              if (group.length === 0) return null;
-              return (
-                <div key={sev}>
-                  <h2 className="text-sm font-semibold text-gray-600 uppercase tracking-wide mb-2">
-                    {sev} ({group.length})
-                  </h2>
-                  <div className="space-y-3">
-                    {group.map((f, i) => (
-                      <SecurityFindingCard key={`${f.file_path}-${i}`} finding={f} />
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+    <div className="page security-page">
+      <div className="page-header"><div><h1 className="page-title">Security preflight</h1><p className="page-subtitle mono">Scanned 14 files · 3 checks · 9s ago</p></div><div className="header-actions"><button className="button secondary"><FontAwesomeIcon icon={faRotate}/>Re-scan</button><button className="button primary"><FontAwesomeIcon icon={faDownload}/>Export report</button></div></div>
+      <section className="card severity-card"><div className="stat-strip"><div className="stat-cell"><div className="stat-label">Critical</div><div className="stat-value">0</div></div><div className="stat-cell"><div className="stat-label">High</div><div className="stat-value">0</div></div><div className="stat-cell"><div className="stat-label">Medium</div><div className="stat-value amber">1</div></div><div className="stat-cell"><div className="stat-label">Low</div><div className="stat-value">3</div></div></div></section>
+      <div className="security-toolbar"><div className="segmented severity-filter"><button className="active">All</button><button>Critical</button><button>High</button><button>Medium</button><button>Low</button></div><select><option>Category: All</option><option>Injection</option><option>Secrets</option><option>Config</option></select><label className="canvas-search"><FontAwesomeIcon icon={faMagnifyingGlass}/><input placeholder="Search findings"/></label></div>
+      <section className="card findings-card"><div className="table-wrap"><table className="data-table"><thead><tr><th>Severity</th><th>Title</th><th>Location</th><th>Category</th><th>Status</th></tr></thead><tbody>{findings.map((row,i)=><tr key={row[1]} onClick={()=>setDrawer(true)}><td><span className={`status-pill ${row[0]==="Medium"?"amber":"rose"}`}><i/> {row[0]}</span></td><td>{row[1]}</td><td className="mono">{row[2]}</td><td>{row[3]}</td><td>{row[4]}</td></tr>)}</tbody></table></div></section>
+      {drawer && <aside className="finding-drawer"><div className="drawer-header"><h2>Finding</h2><button className="icon-button" onClick={()=>setDrawer(false)}><FontAwesomeIcon icon={faXmark}/></button></div><div className="drawer-body"><span className="status-pill amber"><i/>Medium</span><h3>Unsanitised innerHTML</h3><p>Movie titles are inserted into HTML without escaping. A title containing HTML could change the page structure or run unwanted scripts.</p><h4>Source</h4><pre className="code-preview"><code><span>140  const card = document.createElement("article");</span><span className="offending">142  card.innerHTML = &quot;&lt;h2&gt;&quot; + movie.title + &quot;&lt;/h2&gt;&quot;;</span><span>143  grid.appendChild(card);</span></code></pre><h4>Suggested fix</h4><pre className="diff-preview"><code><span className="removed">- card.innerHTML = &quot;&lt;h2&gt;&quot; + movie.title + &quot;&lt;/h2&gt;&quot;;</span><span className="added">+ card.querySelector(&quot;h2&quot;).textContent = movie.title;</span></code></pre><div className="drawer-actions"><button className="button secondary">Ask mentor</button><button className="button secondary">Mark acknowledged</button><button className="button primary" onClick={()=>navigator.clipboard?.writeText("card.querySelector(\"h2\").textContent = movie.title")}><FontAwesomeIcon icon={faCopy}/>Copy fix</button></div></div></aside>}
     </div>
   );
 }

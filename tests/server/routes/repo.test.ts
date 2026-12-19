@@ -14,17 +14,13 @@ import { getDb, closeDb } from "../../../server/db/database.js";
 
 // ─── Mocks (must be before route import) ─────────────────────────────────────
 
-// fetchRepoData returns a different URL on each call to avoid UNIQUE constraint collisions
-let _repoCallCount = 0;
-
 vi.mock("../../../server/services/githubService.js", () => ({
   parseGitHubUrl: vi.fn().mockReturnValue({ owner: "test-owner", repo: "test-repo" }),
   fetchRepoData: vi.fn().mockImplementation(() => {
-    _repoCallCount++;
     return Promise.resolve({
-      github_url: `https://github.com/test-owner/test-repo-${_repoCallCount}`,
+      github_url: "https://github.com/test-owner/test-repo",
       owner: "test-owner",
-      name: `test-repo-${_repoCallCount}`,
+      name: "test-repo",
       default_branch: "main",
       description: "Test repo",
       language: "TypeScript",
@@ -129,6 +125,7 @@ describe("POST /api/repo/analyze", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ url: "https://github.com/test-owner/test-repo" }),
     });
+
     expect(res.status).toBe(200);
     const body = await res.json() as { data: { repoId: string; sessionId: string }; error: null };
     expect(body.error).toBeNull();
@@ -136,6 +133,25 @@ describe("POST /api/repo/analyze", () => {
     expect(body.data.repoId.length).toBeGreaterThan(0);
     expect(typeof body.data.sessionId).toBe("string");
     expect(body.data.sessionId.length).toBeGreaterThan(0);
+  });
+
+  it("reuses the repository row when the same URL is analyzed again", async () => {
+    const first = await fetch(`${baseUrl}/api/repo/analyze`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://github.com/test-owner/test-repo" }),
+    });
+    const firstBody = await first.json() as { data: { repoId: string } };
+
+    const second = await fetch(`${baseUrl}/api/repo/analyze`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://github.com/test-owner/test-repo" }),
+    });
+    const secondBody = await second.json() as { data: { repoId: string } };
+
+    expect(second.status).toBe(200);
+    expect(secondBody.data.repoId).toBe(firstBody.data.repoId);
   });
 
   it("returns demo fields when demo=true", async () => {

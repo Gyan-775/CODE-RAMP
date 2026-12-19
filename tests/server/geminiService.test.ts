@@ -26,12 +26,12 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const mockSendMessage = vi.fn();
-const mockCreateChat = vi.fn().mockReturnValue({ sendMessage: mockSendMessage });
+const mockGenerateContent = vi.fn();
 
 vi.mock("@google/genai", () => ({
-  GoogleGenAI: vi.fn().mockImplementation(() => ({
-    chats: { create: mockCreateChat },
-  })),
+  GoogleGenAI: class {
+    models = { generateContent: mockGenerateContent };
+  },
 }));
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -62,7 +62,8 @@ const VALID_ENV = {
 
 beforeEach(() => {
   mockSendMessage.mockReset();
-  mockCreateChat.mockClear();
+  mockGenerateContent.mockReset();
+  mockGenerateContent.mockImplementation(() => mockSendMessage());
   clearGeminiClient();
   for (const [k, v] of Object.entries(VALID_ENV)) {
     process.env[k] = v;
@@ -113,8 +114,8 @@ describe("geminiChat — configuration", () => {
 
     await geminiChat(VALID_MESSAGES);
 
-    // The model is passed to chats.create()
-    const createArgs = mockCreateChat.mock.calls[0] as [{ model: string }];
+    // The model is passed to models.generateContent()
+    const createArgs = mockGenerateContent.mock.calls[0] as [{ model: string }];
     expect(createArgs[0].model).toBe("gemini-pro");
 
     delete process.env["GEMINI_MODEL"];
@@ -126,7 +127,7 @@ describe("geminiChat — configuration", () => {
 
     await geminiChat(VALID_MESSAGES);
 
-    const createArgs = mockCreateChat.mock.calls[0] as [{ model: string }];
+    const createArgs = mockGenerateContent.mock.calls[0] as [{ model: string }];
     expect(createArgs[0].model).toBe("gemini-3.8-flash");
   });
 });
@@ -159,8 +160,40 @@ describe("geminiChat — successful responses", () => {
 
     await geminiChat(VALID_MESSAGES);
 
-    const createArgs = mockCreateChat.mock.calls[0] as [{ config?: { systemInstruction?: string } }];
+    const createArgs = mockGenerateContent.mock.calls[0] as [{
+      config?: { systemInstruction?: string; maxOutputTokens?: number };
+    }];
     expect(createArgs[0].config?.systemInstruction).toContain("codebase mentor");
+  });
+
+  it("passes the requested output token budget to Gemini", async () => {
+    mockSendMessage.mockResolvedValue(makeGeminiResponse('{"ok":true}'));
+
+    await geminiChat(VALID_MESSAGES, { maxNewTokens: 512 });
+
+    const createArgs = mockGenerateContent.mock.calls[0] as [{
+      config?: { maxOutputTokens?: number };
+    }];
+    expect(createArgs[0].config?.maxOutputTokens).toBe(512);
+  });
+
+  it("uses the configured request timeout", async () => {
+    mockSendMessage.mockResolvedValue(makeGeminiResponse('{"ok":true}'));
+
+    await geminiChat(VALID_MESSAGES, { timeoutMs: 2345 });
+
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("caps oversized output budgets", async () => {
+    mockSendMessage.mockResolvedValue(makeGeminiResponse('{"ok":true}'));
+
+    await geminiChat(VALID_MESSAGES, { maxNewTokens: 4096 });
+
+    const createArgs = mockGenerateContent.mock.calls[0] as [{
+      config?: { maxOutputTokens?: number };
+    }];
+    expect(createArgs[0].config?.maxOutputTokens).toBe(1024);
   });
 });
 
@@ -218,6 +251,21 @@ describe("geminiChat — API errors", () => {
     expect(err).toBeInstanceOf(GeminiError);
     expect((err as GeminiError).isRetryable).toBe(true);
   });
+
+  it("does not retry daily free-tier quota exhaustion", async () => {
+    mockSendMessage.mockRejectedValue(
+      new Error(
+        "429 RESOURCE_EXHAUSTED: generate_content_free_tier_requests quota exceeded; retry in 11h",
+      ),
+    );
+
+    const err = await geminiChat(VALID_MESSAGES).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GeminiError);
+    expect((err as GeminiError).statusCode).toBe(429);
+    expect((err as GeminiError).isRetryable).toBe(false);
+    expect((err as GeminiError).message).toContain("daily free-tier quota");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -226,11 +274,19 @@ describe("geminiChat — API errors", () => {
 
 describe("geminiChat — no secret exposure", () => {
   it("GeminiError message does not contain the API key", async () => {
-    mockSendMessage.mockRejectedValue(new Error("Network error"));
+    mockSendMessage.mockRejectedValue(new Error("Request failed: test-gemini-key-abc"));
 
     const err = await geminiChat(VALID_MESSAGES).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GeminiError);
     // The API key must NOT appear in error messages
     expect((err as GeminiError).message).not.toContain("test-gemini-key-abc");
+  });
+
+  it("does not include model output in malformed-response errors", async () => {
+    mockSendMessage.mockResolvedValue(makeGeminiResponse("private model output"));
+
+    const err = await geminiChat(VALID_MESSAGES).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GeminiError);
+    expect((err as GeminiError).message).not.toContain("private model output");
   });
 });

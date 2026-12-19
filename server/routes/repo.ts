@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import {
   upsertRepository,
   getRepository,
+  getRepositoryByGithubUrl,
   createSession,
 } from "../db/database.js";
 import { parseGitHubUrl, fetchRepoData } from "../services/githubService.js";
@@ -25,10 +26,12 @@ import {
   buildSetupPrompt,
   TOKEN_BUDGETS,
 } from "../services/promptLibrary.js";
-import { chat } from "../services/aiProvider.js";
+import { chat, configuredProvider } from "../services/aiProvider.js";
 import { initConceptsForSession } from "../services/knowledgeService.js";
 import { asyncRoute } from "../middleware/errorHandler.js";
 import type { RepoData, RepoDigest } from "../../shared/src/types.js";
+import { validateText } from "../middleware/security.js";
+import { createAiCacheKey, withAiCache } from "../services/aiCache.js";
 
 const router = Router();
 
@@ -45,8 +48,42 @@ interface SetupResult {
   notes: string | null;
 }
 
+function useAiAnalysis(): boolean {
+  return process.env["AI_ANALYZE_INSIGHTS"] === "true";
+}
+
+function deterministicArchitecture(digest: RepoDigest): ArchitectureResult {
+  const files = digest.text
+    .match(/(?:^|\n)\s{2}([^\s\n]+)\s+\[(?:entry_point|config|source|test|docs|other)\]/g)
+    ?.slice(0, 8)
+    .map((line) => line.trim().replace(/\s+\[.*$/, "")) ?? [];
+  return {
+    summary: "Architecture overview generated from the repository tree and metadata.",
+    layers: [
+      files.length > 0 ? `Entry points and configuration: ${files.slice(0, 3).join(", ")}` : "Entry points and configuration",
+      "Application source and service modules",
+      "Tests and documentation",
+    ],
+    diagram: null,
+  };
+}
+
+function deterministicSetup(digest: RepoDigest): SetupResult {
+  const usesNpm = /package\.json/i.test(digest.text);
+  return {
+    prerequisites: [usesNpm ? "Node.js (see package.json for the supported version)" : "See the repository documentation for prerequisites"],
+    steps: [
+      usesNpm ? "Install dependencies with `npm install`." : "Install the dependencies required by the repository.",
+      "Review the repository README and environment example files.",
+      "Run the documented test command before making changes.",
+    ],
+    notes: "AI enrichment is disabled during initial analysis to keep loading fast and avoid unnecessary provider usage.",
+  };
+}
+
 async function generateArchitecture(digest: RepoDigest, isDemo: boolean) {
-  if (isDemo) {
+  if (isDemo || !useAiAnalysis()) {
+    if (!isDemo) return deterministicArchitecture(digest);
     return {
       summary: "Demo app: Express + React full-stack with PostgreSQL.",
       layers: [
@@ -59,14 +96,21 @@ async function generateArchitecture(digest: RepoDigest, isDemo: boolean) {
         "graph TD\n  A[React Client] --> B[Express API]\n  B --> C[Service Layer]\n  C --> D[(PostgreSQL)]",
     } as ArchitectureResult;
   }
-  return chat<ArchitectureResult>(
-    buildArchitecturePrompt(digest.text),
-    { maxNewTokens: TOKEN_BUDGETS.architecture }
+  const key = createAiCacheKey(
+    configuredProvider(),
+    process.env["AI_MODEL"] ?? process.env["NVIDIA_MODEL"] ?? process.env["GEMINI_MODEL"] ?? process.env["WATSONX_MODEL_ID"] ?? "default",
+    "architecture",
+    digest.text,
+  );
+  return withAiCache(
+    key,
+    () => chat<ArchitectureResult>(buildArchitecturePrompt(digest.text), { maxNewTokens: TOKEN_BUDGETS.architecture }),
   );
 }
 
 async function generateSetup(digest: RepoDigest, isDemo: boolean) {
-  if (isDemo) {
+  if (isDemo || !useAiAnalysis()) {
+    if (!isDemo) return deterministicSetup(digest);
     return {
       prerequisites: ["Node.js 18+", "PostgreSQL 14+"],
       steps: [
@@ -78,9 +122,15 @@ async function generateSetup(digest: RepoDigest, isDemo: boolean) {
       notes: null,
     } as SetupResult;
   }
-  return chat<SetupResult>(
-    buildSetupPrompt(digest.text),
-    { maxNewTokens: TOKEN_BUDGETS.setup }
+  const key = createAiCacheKey(
+    configuredProvider(),
+    process.env["AI_MODEL"] ?? process.env["NVIDIA_MODEL"] ?? process.env["GEMINI_MODEL"] ?? process.env["WATSONX_MODEL_ID"] ?? "default",
+    "setup",
+    digest.text,
+  );
+  return withAiCache(
+    key,
+    () => chat<SetupResult>(buildSetupPrompt(digest.text), { maxNewTokens: TOKEN_BUDGETS.setup }),
   );
 }
 
@@ -96,7 +146,7 @@ router.post(
     if (useDemo) {
       repoData = loadDemoRepo();
     } else {
-      if (!url) {
+      if (!validateText(url, 500)) {
         res.status(400).json({ data: null, error: "url is required" });
         return;
       }
@@ -109,7 +159,8 @@ router.post(
     const importantFiles = selectImportantFiles(repoData);
 
     // ── Persist repository row ───────────────────────────────────────────────
-    const repoId = randomUUID();
+    const existingRepository = getRepositoryByGithubUrl(repoData.github_url);
+    const repoId = existingRepository?.id ?? randomUUID();
     upsertRepository({
       id: repoId,
       github_url: repoData.github_url,
@@ -124,11 +175,11 @@ router.post(
       is_demo: useDemo ? 1 : 0,
     });
 
-    // ── Generate architecture + setup via AI (parallel) ──────────────────────
-    const [architecture, setup] = await Promise.all([
-      generateArchitecture(digest, useDemo),
-      generateSetup(digest, useDemo),
-    ]);
+    // ── Generate architecture + setup via AI ─────────────────────────────────
+    // Keep provider calls sequential: Gemini can return transient 503s when
+    // multiple long generation requests for the same repository start together.
+    const architecture = await generateArchitecture(digest, useDemo);
+    const setup = await generateSetup(digest, useDemo);
 
     // ── Create onboarding session ─────────────────────────────────────────────
     const sessionId = randomUUID();

@@ -28,6 +28,21 @@ const README_DIGEST_CHARS = 1_500;
 /** Maximum content characters per config file in digest */
 const CONFIG_DIGEST_CHARS = 800;
 
+const IGNORED_PATH_PARTS = new Set([".git", "node_modules", "dist", "build", "coverage"]);
+const IGNORED_FILENAMES = new Set([
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+]);
+
+function isRelevantPath(path: string): boolean {
+  const parts = path.split("/");
+  return !parts.some((part) => IGNORED_PATH_PARTS.has(part)) &&
+    !IGNORED_FILENAMES.has(parts[parts.length - 1] ?? "") &&
+    !/\.(png|jpe?g|gif|webp|ico|pdf|zip|tar|gz|woff2?|ttf|mp4|mov)$/i.test(path);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // File classification rules
 // ─────────────────────────────────────────────────────────────────────────────
@@ -132,13 +147,13 @@ export function selectImportantFiles(
   maxFiles = MAX_IMPORTANT_FILES,
 ): ClassifiedFile[] {
   const treePathSet = new Set(
-    repoData.tree.filter((e) => e.type === "blob").map((e) => e.path),
+    repoData.tree.filter((e) => e.type === "blob" && isRelevantPath(e.path)).map((e) => e.path),
   );
 
   const classified: ClassifiedFile[] = [];
 
   for (const entry of repoData.tree) {
-    if (entry.type !== "blob") continue;
+    if (entry.type !== "blob" || !isRelevantPath(entry.path)) continue;
     // Double-check path exists in tree (guards against stale data)
     if (!treePathSet.has(entry.path)) continue;
 
@@ -190,7 +205,7 @@ export function buildDigest(repoData: RepoData): RepoDigest {
 
   // ── File tree overview (blob paths only, max 100) ─────────────────────────
   const blobPaths = repoData.tree
-    .filter((e) => e.type === "blob")
+    .filter((e) => e.type === "blob" && isRelevantPath(e.path))
     .map((e) => `  ${e.path}`)
     .slice(0, 100)
     .join("\n");

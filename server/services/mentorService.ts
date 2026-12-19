@@ -39,6 +39,7 @@ import {
   recordTeachingForGap,
   createQuestion,
   computeOverallScore,
+  AssessmentQuestionNotFoundError,
 } from "./knowledgeService.js";
 import { evaluateReadiness } from "./readinessService.js";
 
@@ -83,6 +84,71 @@ export interface EvaluationReply {
   mentor_state: "CHECK";
 }
 
+function parseEmbeddedMentorResponse(answer: unknown): {
+  content: string;
+  evidence?: Array<{ file: string; symbol?: string | null; reason: string }>;
+  diagram?: string | null;
+} | null {
+  if (typeof answer !== "string") {
+    return null;
+  }
+
+  const trimmed = answer.trim();
+  if (!trimmed || (!trimmed.startsWith("{") && !trimmed.startsWith("```"))) return null;
+
+  try {
+    const source = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+    const nested = JSON.parse(source) as {
+      answer?: unknown;
+      evidence?: Array<{ file: string; symbol?: string | null; reason: string }>;
+      sources?: Array<{ file: string; symbol?: string | null; reason: string }>;
+      diagram?: string | null;
+    };
+    if (nested && typeof nested.answer === "string" && nested.answer.trim()) {
+      return {
+        content: nested.answer.trim(),
+        ...((nested.sources ?? nested.evidence) ? { evidence: nested.sources ?? nested.evidence } : {}),
+        ...(nested.diagram !== undefined ? { diagram: nested.diagram } : {}),
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function normalizeMentorAnswer(answer: unknown): string {
+  if (typeof answer !== "string") {
+    return "I could not determine an answer from the repository context.";
+  }
+  const source = parseEmbeddedMentorResponse(answer)?.content ?? answer;
+  return cleanMentorText(source);
+}
+
+export function cleanMentorText(text: string): string {
+  let cleaned = text
+    .replace(/\\r\\n|\\n/g, "\n")
+    .replace(/\\r/g, "\n")
+    .replace(/\\t/g, " ")
+    .replace(/\\"/g, "\"")
+    .replace(/\\\\/g, "\\");
+
+  const leakedMetadata = cleaned.search(/\n?\s*["']?(?:evidence|diagram)["']?\s*:/i);
+  if (leakedMetadata >= 0) cleaned = cleaned.slice(0, leakedMetadata);
+
+  cleaned = cleaned
+    .replace(/^\s*```(?:markdown|text)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .replace(/^\s*\|?\s*:?-{3,}(?:\s*\|\s*:?-{3,})+\s*\|?\s*\n?/i, "")
+    .replace(/^\s*[{[]\s*/, "")
+    .replace(/\s*[,}]\s*$/, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return cleaned || "I could not determine an answer from the repository context.";
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // LEARN state
 // ─────────────────────────────────────────────────────────────────────────────
@@ -96,16 +162,19 @@ export async function handleLearnMessage(
   userMessage: string,
   repoDigest: string,
 ): Promise<MentorReply> {
-  // Build prior conversation history (last 10 messages)
+  // Keep the prompt bounded; the repository digest already supplies grounding.
   const history = getMessagesForSession(sessionId)
-    .slice(-10)
+    .slice(-4)
     .map((m): ChatMessage => ({
       role: m.role,
       content: m.content,
     }));
 
+  const compactDigest = repoDigest.length > 24_000
+    ? `${repoDigest.slice(0, 24_000)}\n[Repository context truncated to control request size.]`
+    : repoDigest;
   const messages: ChatMessage[] = buildMentorReplyPrompt(
-    repoDigest,
+    compactDigest,
     userMessage,
     history,
   );
@@ -113,16 +182,18 @@ export async function handleLearnMessage(
   const raw = await chat<{
     answer?: string;
     evidence?: Array<{ file: string; symbol?: string | null; reason: string }>;
+    sources?: Array<{ file: string; symbol?: string | null; reason: string }>;
     diagram?: string | null;
   }>(messages, { maxNewTokens: TOKEN_BUDGETS.mentorReply });
 
-  const content = raw.answer ?? "I could not determine an answer from the repository context.";
-  const evidence = (raw.evidence ?? []).map((e) => ({
+  const embedded = parseEmbeddedMentorResponse(raw.answer);
+  const content = embedded?.content ?? normalizeMentorAnswer(raw.answer);
+  const evidence = (raw.sources ?? raw.evidence ?? embedded?.evidence ?? []).map((e) => ({
     file: e.file,
     symbol: e.symbol ?? null,
     reason: e.reason,
   }));
-  const diagram = raw.diagram ?? null;
+  const diagram = raw.diagram ?? embedded?.diagram ?? null;
 
   // Persist user message
   insertMentorMessage({
@@ -252,9 +323,9 @@ export async function evaluateAnswer(
   void question;
 
   // Re-fetch the question row
-  const { getAssessmentQuestion } = await import("../db/database.js");
-  const qRow = getAssessmentQuestion(questionId);
-  if (!qRow) throw new Error(`Question ${questionId} not found`);
+  const { getAssessmentQuestionForSession } = await import("../db/database.js");
+  const qRow = getAssessmentQuestionForSession(questionId, sessionId);
+  if (!qRow) throw new AssessmentQuestionNotFoundError();
 
   const messages: ChatMessage[] = buildAnswerEvaluationPrompt(
     repoDigest,

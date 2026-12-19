@@ -18,7 +18,7 @@ export function SecurityFindingCard({ finding, onAnswerCheck }: Props) {
 
   return (
     <div
-      className={`rounded-xl border ${styles.border} ${styles.bg} p-4`}
+      className={`rounded-xl border ${styles.border} ${styles.bg} p-5 shadow-sm`}
       data-testid="security-finding"
     >
       <div className="flex items-start justify-between gap-3">
@@ -28,7 +28,7 @@ export function SecurityFindingCard({ finding, onAnswerCheck }: Props) {
             <span className={`text-xs font-semibold uppercase tracking-wide rounded-full px-2 py-0.5 ${styles.badge}`}>
               {finding.severity}
             </span>
-            <span className="text-xs text-gray-500 bg-gray-100 rounded px-2 py-0.5">
+            <span className="text-[11px] text-gray-500 bg-gray-100 rounded px-2 py-0.5">
               {finding.finding_type.replace(/_/g, " ")}
             </span>
           </div>

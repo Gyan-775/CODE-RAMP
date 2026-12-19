@@ -35,6 +35,7 @@ import {
 import { getConceptsForSession } from "../db/database.js";
 import { asyncRoute } from "../middleware/errorHandler.js";
 import type { RepoDigest } from "../../shared/src/types.js";
+import { validateText } from "../middleware/security.js";
 
 const router = Router({ mergeParams: true });
 
@@ -118,10 +119,10 @@ router.post(
       answer?: string;
     };
 
-    if (!questionId || !answer?.trim()) {
+    if (!Number.isInteger(questionId) || !questionId || !validateText(answer, 4000)) {
       res
         .status(400)
-        .json({ data: null, error: "questionId and answer are required" });
+        .json({ data: null, error: "questionId must be a positive integer and answer is required (maximum 4000 characters)" });
       return;
     }
 

@@ -43,12 +43,12 @@ import { clearGeminiClient, GeminiError } from "../../server/services/geminiServ
 // ─────────────────────────────────────────────────────────────────────────────
 
 const mockSendMessage = vi.fn();
-const mockCreateChat = vi.fn().mockReturnValue({ sendMessage: mockSendMessage });
+const mockGenerateContent = vi.fn();
 
 vi.mock("@google/genai", () => ({
-  GoogleGenAI: vi.fn().mockImplementation(() => ({
-    chats: { create: mockCreateChat },
-  })),
+  GoogleGenAI: class {
+    models = { generateContent: mockGenerateContent };
+  },
 }));
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -68,8 +68,12 @@ const DIGEST_JSON = JSON.stringify({
 
 let server: Server;
 let baseUrl: string;
+const originalAiProvider = process.env["AI_PROVIDER"];
+const originalFallbackEnabled = process.env["AI_FALLBACK_ENABLED"];
 
 beforeAll(async () => {
+  process.env["AI_PROVIDER"] = "gemini";
+  process.env["AI_FALLBACK_ENABLED"] = "false";
   process.env["DB_PATH"] = ":memory:";
   closeDb();
   getDb(":memory:");
@@ -142,12 +146,17 @@ beforeAll(async () => {
 afterAll(() => {
   server.close();
   closeDb();
+  if (originalAiProvider === undefined) delete process.env["AI_PROVIDER"];
+  else process.env["AI_PROVIDER"] = originalAiProvider;
+  if (originalFallbackEnabled === undefined) delete process.env["AI_FALLBACK_ENABLED"];
+  else process.env["AI_FALLBACK_ENABLED"] = originalFallbackEnabled;
   clearDemoCache();
 });
 
 beforeEach(() => {
   mockSendMessage.mockReset();
-  mockCreateChat.mockClear();
+  mockGenerateContent.mockReset();
+  mockGenerateContent.mockImplementation(() => mockSendMessage());
   clearGeminiClient();
   delete process.env["USE_DEMO"];
   delete process.env["GEMINI_API_KEY"];
@@ -186,7 +195,7 @@ describe("Demo mode — no Gemini calls", () => {
       body: JSON.stringify({ message: "What is the routing structure?" }),
     });
     expect(mockSendMessage).not.toHaveBeenCalled();
-    expect(mockCreateChat).not.toHaveBeenCalled();
+    expect(mockGenerateContent).not.toHaveBeenCalled();
   });
 
   it("is_demo=1 repo → Gemini SDK is never called even without USE_DEMO env", async () => {
@@ -374,7 +383,7 @@ describe("Live mode — missing Gemini key", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ message: "How does auth work?" }),
     });
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
     const body = await res.json() as { error: string };
     expect(typeof body.error).toBe("string");
     expect(body.error.length).toBeGreaterThan(0);
@@ -382,7 +391,7 @@ describe("Live mode — missing Gemini key", () => {
     expect(body.error).not.toMatch(/questionId/i);
   });
 
-  it("error message mentions GEMINI_API_KEY when missing", async () => {
+  it("returns a safe generic error when the configured provider is unavailable", async () => {
     delete process.env["GEMINI_API_KEY"];
     delete process.env["USE_DEMO"];
     clearGeminiClient();
@@ -392,7 +401,7 @@ describe("Live mode — missing Gemini key", () => {
       body: JSON.stringify({ message: "Routing?" }),
     });
     const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/GEMINI_API_KEY/i);
+    expect(body.error).toMatch(/internal server error|provider/i);
   });
 });
 
@@ -409,7 +418,7 @@ describe("No obsolete model references", () => {
     process.env["GEMINI_MODEL"] = "gemini-3.8-flash";
     mockSendMessage.mockResolvedValueOnce({ text: '{"ok":true}' });
     await geminiChat([{ role: "user", content: "hi" }]).catch(() => {/* ignore */});
-    const createArgs = mockCreateChat.mock.calls[0] as [{ model: string }] | undefined;
+    const createArgs = mockGenerateContent.mock.calls[0] as [{ model: string }] | undefined;
     if (createArgs) {
       expect(createArgs[0].model).not.toBe("gemini-2.0-flash");
     }

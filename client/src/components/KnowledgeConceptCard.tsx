@@ -68,18 +68,18 @@ export function KnowledgeConceptCard({ concept, onPractice, showBaseline = false
 
   return (
     <div
-      className={`rounded-xl border p-4 ${statusBg(score)}`}
+      className={`rounded-xl border p-4 transition-colors hover:border-indigo-200 ${statusBg(score)}`}
       data-testid={`concept-card-${concept.concept_key}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className={`text-lg font-bold ${scoreColor(score)}`}>
+            <span className={`text-sm font-mono font-bold ${scoreColor(score)}`}>
               {scoreSymbol(score)}
             </span>
             <span className="font-medium text-gray-800 text-sm truncate">{label}</span>
             {isRequired && (
-              <span className="text-xs bg-indigo-100 text-indigo-700 rounded px-1.5 py-0.5 shrink-0">
+              <span className="text-[10px] uppercase tracking-wide bg-indigo-100 text-indigo-700 rounded px-1.5 py-0.5 shrink-0">
                 required
               </span>
             )}

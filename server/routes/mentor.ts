@@ -15,6 +15,7 @@ import {
   getRepository,
   getMessagesForSession,
   insertMentorMessage,
+  clearMessagesForSession,
   updateSessionState,
 } from "../db/database.js";
 import {
@@ -28,6 +29,7 @@ import {
 } from "../services/demoMentorService.js";
 import { asyncRoute } from "../middleware/errorHandler.js";
 import type { RepoDigest } from "../../shared/src/types.js";
+import { validateText } from "../middleware/security.js";
 
 const router = Router({ mergeParams: true });
 
@@ -47,8 +49,8 @@ router.post(
     const { sessionId } = req.params as { sessionId: string };
     const { message } = req.body as { message?: string };
 
-    if (!message?.trim()) {
-      res.status(400).json({ data: null, error: "message is required" });
+    if (!validateText(message, 4000)) {
+      res.status(400).json({ data: null, error: "message is required and must be at most 4000 characters" });
       return;
     }
 
@@ -159,6 +161,21 @@ router.get(
     const messages = getMessagesForSession(sessionId);
     res.json({ data: { messages }, error: null });
   })
+);
+
+// ── DELETE /api/mentor/:sessionId/history ────────────────────────────────────
+router.delete(
+  "/:sessionId/history",
+  asyncRoute(async (req, res) => {
+    const { sessionId } = req.params as { sessionId: string };
+    if (!getSession(sessionId)) {
+      res.status(404).json({ data: null, error: "Session not found" });
+      return;
+    }
+    const cleared = clearMessagesForSession(sessionId);
+    updateSessionState(sessionId, "LEARN", getSession(sessionId)!.overall_status);
+    res.json({ data: { cleared }, error: null });
+  }),
 );
 
 export default router;

@@ -11,7 +11,16 @@ export function requestLogger(
   const start = Date.now();
   res.on("finish", () => {
     const ms = Date.now() - start;
-    console.log(`[http] ${req.method} ${req.path} → ${res.statusCode} (${ms}ms)`);
+    const provider = process.env["AI_PROVIDER"] ?? (process.env["GEMINI_API_KEY"] ? "gemini" : "nvidia");
+    console.log(JSON.stringify({
+      event: "http_request",
+      requestId: res.locals.requestId,
+      method: req.method,
+      path: req.path,
+      status: res.statusCode,
+      durationMs: ms,
+      provider: req.path.includes("/api/") ? provider : undefined,
+    }));
   });
   next();
 }

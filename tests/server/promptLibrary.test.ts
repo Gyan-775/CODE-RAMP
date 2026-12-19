@@ -86,8 +86,8 @@ describe("TOKEN_BUDGETS", () => {
     expect(TOKEN_BUDGETS.architecture).toBe(1024);
   });
 
-  it("mentorReply budget is 768", () => {
-    expect(TOKEN_BUDGETS.mentorReply).toBe(768);
+  it("mentorReply budget is 1024", () => {
+    expect(TOKEN_BUDGETS.mentorReply).toBe(1024);
   });
 
   it("knowledgeQuestion budget is 512", () => {
@@ -104,8 +104,8 @@ describe("SCHEMAS", () => {
     expect(SCHEMAS.architecture).toContain("diagram");
   });
 
-  it("mentorReply schema includes evidence and diagram", () => {
-    expect(SCHEMAS.mentorReply).toContain("evidence");
+  it("mentorReply schema includes sources and diagram", () => {
+    expect(SCHEMAS.mentorReply).toContain("sources");
     expect(SCHEMAS.mentorReply).toContain("diagram");
   });
 

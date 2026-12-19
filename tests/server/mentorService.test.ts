@@ -5,6 +5,7 @@ import {
   transitionToCheck,
   transitionToLearn,
   getMentorState,
+  cleanMentorText,
   LEARN_EXCHANGE_LIMIT,
 } from "../../server/services/mentorService.js";
 import {
@@ -85,6 +86,15 @@ const DIGEST = "REPOSITORY: https://github.com/test/m-demo\nLanguage: TypeScript
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe("LEARN state", () => {
+  it("cleans escaped newlines and leaked response metadata", () => {
+    const cleaned = cleanMentorText(
+      "## Flow\\n\\n1. Load the page\\n2. Render the data\\n\\n\"evidence\": [{\"file\":\"script.js\"}]",
+    );
+    expect(cleaned).toBe("## Flow\n\n1. Load the page\n2. Render the data");
+    expect(cleaned).not.toContain("\\n");
+    expect(cleaned).not.toContain("evidence");
+  });
+
   it("returns a mentor reply with answer, evidence, and mentor_state=LEARN", async () => {
     const reply = await handleLearnMessage("sess-m01", "What does the auth middleware do?", DIGEST);
     expect(reply.role).toBe("assistant");
