@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -11,7 +12,12 @@ import { requestId, securityHeaders, rateLimit } from "../middleware/security.js
 import { configuredProvider } from "../services/aiProvider.js";
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(serverDir, "../../.env"), override: true });
+const dotenvPaths = [
+  path.resolve(serverDir, "../../.env"),
+  path.resolve(serverDir, "../../../../.env"),
+];
+const dotenvPath = dotenvPaths.find((candidate) => existsSync(candidate)) ?? dotenvPaths[0]!;
+dotenv.config({ path: dotenvPath, override: true });
 
 // ── Startup configuration check ───────────────────────────────────────────────
 const isDemo = process.env["USE_DEMO"] === "true";

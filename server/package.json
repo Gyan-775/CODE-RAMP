@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch --import tsx/esm src/index.ts",
-    "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
+    "build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs');const path=require('node:path');for(const [source,target] of [['db/schema.sql','dist/server/db/schema.sql'],['fixtures/sample-repo.json','dist/server/fixtures/sample-repo.json']]){fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(source,target)}\"",
+    "start": "node dist/server/src/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
