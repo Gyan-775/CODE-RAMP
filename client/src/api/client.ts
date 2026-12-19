@@ -1,6 +1,6 @@
 // client/src/api/client.ts
 // Typed fetch wrappers for all CodeRamp API endpoints.
-// All communication goes to the Express server via the Vite proxy (/api → :3001).
+// Deployed builds use VITE_API_BASE_URL; local development uses the Vite /api proxy.
 
 import type {
   ApiResponse,
@@ -25,15 +25,24 @@ import type {
 // Base fetch helper
 // ─────────────────────────────────────────────────────────────────────────────
 
+export function apiRequestUrl(path: string): string {
+  const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
+  if (import.meta.env.PROD && !baseUrl) {
+    throw new Error("Backend API URL is not configured. Set VITE_API_BASE_URL in the frontend deployment and rebuild.");
+  }
+  return `${baseUrl}${path}`;
+}
+
 async function apiFetch<T>(
   path: string,
   options?: RequestInit,
 ): Promise<T> {
   let res: Response;
+  const requestUrl = apiRequestUrl(path);
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 120_000);
   try {
-    res = await fetch(path, {
+    res = await fetch(requestUrl, {
       headers: { "content-type": "application/json", ...(options?.headers ?? {}) },
       ...options,
       signal: options?.signal ?? controller.signal,

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { AnalyzeResponse, Session } from "../types/index.js";
+import { apiRequestUrl } from "../api/client.js";
 
 interface SessionContextValue {
   analysis: AnalyzeResponse | null;
@@ -51,8 +52,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSessionValid(false);
       return;
     }
+    let requestUrl: string;
+    try {
+      requestUrl = apiRequestUrl(`/api/session/${session.id}`);
+    } catch {
+      setSessionValid(true);
+      return;
+    }
     // Validate that the session still exists on the server
-    fetch(`/api/session/${session.id}`)
+    fetch(requestUrl)
       .then((r) => r.json())
       .then((raw: unknown) => {
         const body = raw as { data: Session | null; error: string | null };
