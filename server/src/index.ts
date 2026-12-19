@@ -2,9 +2,9 @@ import dotenv from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import cors from "cors";
 import type { Request, Response } from "express";
 import { getDb } from "../db/database.js";
+import { createCorsMiddleware } from "../middleware/cors.js";
 import { requestLogger } from "../middleware/requestLogger.js";
 import { errorHandler } from "../middleware/errorHandler.js";
 import { requestId, securityHeaders, rateLimit } from "../middleware/security.js";
@@ -66,10 +66,7 @@ getDb();
 console.log("[db] initialized");
 
 // ── Middleware ────────────────────────────────────────────────────────────────
-const allowedOrigin = process.env["CORS_ORIGIN"];
-app.use(cors({
-  origin: allowedOrigin ? allowedOrigin.split(",").map((origin) => origin.trim()) : false,
-}));
+app.use(createCorsMiddleware());
 app.use(express.json({ limit: "64kb" }));
 app.use(requestId);
 app.use(securityHeaders);

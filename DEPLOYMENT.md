@@ -7,8 +7,10 @@ Vite embeds this value at build time, so redeploy after changing it. The client
 uses the relative `/api` path and Vite's `localhost:3001` proxy when this value
 is unset in local development.
 
-Set `CORS_ORIGIN` in Render to the exact Vercel frontend origin, such as
-`https://<project>.vercel.app`. Multiple allowed origins can be comma-separated.
+The backend explicitly allows `https://code-ramp-client.vercel.app` and local
+Vite origins (`http://localhost:5173`, `http://127.0.0.1:5173`). Set
+`CORS_ORIGIN` in Render to any additional exact frontend origins you use;
+multiple origins can be comma-separated. Never set it to `*`.
 Set `AI_PROVIDER=nvidia`, `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, and
 `NVIDIA_MODEL` in the server secret store. Do not provide provider credentials to
 the client build. Keep `USE_DEMO=false` and use a writable protected path for

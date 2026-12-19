@@ -6,10 +6,10 @@
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import express from "express";
-import cors from "cors";
 import type { Server } from "http";
 import type { AddressInfo } from "net";
 import { errorHandler } from "../../../server/middleware/errorHandler.js";
+import { createCorsMiddleware } from "../../../server/middleware/cors.js";
 import { getDb, closeDb } from "../../../server/db/database.js";
 
 // ─── Mocks (must be before route import) ─────────────────────────────────────
@@ -77,7 +77,7 @@ beforeAll(async () => {
   const repoRouter = (await import("../../../server/routes/repo.js")).default;
 
   const app = express();
-  app.use(cors());
+  app.use(createCorsMiddleware());
   app.use(express.json());
   app.use("/api/repo", repoRouter);
   app.use(errorHandler);
@@ -102,6 +102,98 @@ beforeAll(async () => {
 afterAll(() => {
   server.close();
   closeDb();
+});
+
+describe("production CORS for repository analysis", () => {
+  const productionOrigin = "https://code-ramp-client.vercel.app";
+
+  it("allows the production origin and required headers on preflight", async () => {
+    const res = await fetch(`${baseUrl}/api/repo/analyze`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: productionOrigin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,authorization",
+      },
+    });
+
+    expect(res.status).toBe(204);
+    expect(res.headers.get("access-control-allow-origin")).toBe(productionOrigin);
+    expect(res.headers.get("access-control-allow-methods")).toContain("POST");
+    const allowedHeaders = res.headers.get("access-control-allow-headers")?.toLowerCase();
+    expect(allowedHeaders).toContain("content-type");
+    expect(allowedHeaders).toContain("authorization");
+    expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+  });
+
+  it("passes an actual production-origin POST through to the analysis route", async () => {
+    const res = await fetch(`${baseUrl}/api/repo/analyze`, {
+      method: "POST",
+      headers: {
+        Origin: productionOrigin,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ url: "https://github.com/test-owner/test-repo" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe(productionOrigin);
+    const body = await res.json() as { data: { repoId: string }; error: null };
+    expect(body.error).toBeNull();
+    expect(body.data.repoId).toBeTruthy();
+  });
+
+  it("preserves the local Vite development origin", async () => {
+    const res = await fetch(`${baseUrl}/api/repo/analyze`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://localhost:5173",
+        "Access-Control-Request-Method": "POST",
+      },
+    });
+
+    expect(res.status).toBe(204);
+    expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
+  });
+
+  it("does not grant CORS to arbitrary origins", async () => {
+    const res = await fetch(`${baseUrl}/api/repo/analyze`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://untrusted.example",
+        "Access-Control-Request-Method": "POST",
+      },
+    });
+
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("does not grant wildcard access when CORS_ORIGIN contains *", async () => {
+    const previousOrigin = process.env["CORS_ORIGIN"];
+    process.env["CORS_ORIGIN"] = "*";
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const corsOnlyApp = express();
+    corsOnlyApp.use(createCorsMiddleware());
+    const corsServer = corsOnlyApp.listen(0);
+
+    try {
+      const addr = corsServer.address() as AddressInfo;
+      const res = await fetch(`http://localhost:${addr.port}/api/repo/analyze`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: "https://untrusted.example",
+          "Access-Control-Request-Method": "POST",
+        },
+      });
+
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+    } finally {
+      await new Promise<void>((resolve) => corsServer.close(() => resolve()));
+      warning.mockRestore();
+      if (previousOrigin === undefined) delete process.env["CORS_ORIGIN"];
+      else process.env["CORS_ORIGIN"] = previousOrigin;
+    }
+  });
 });
 
 // ─── POST /api/repo/analyze ────────────────────────────────────────────────────
