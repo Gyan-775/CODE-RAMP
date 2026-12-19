@@ -18,6 +18,28 @@ function renderShell(path: string) {
   );
 }
 
+function makeAnalysis(): AnalyzeResponse {
+  return {
+    repoId: "repo-1",
+    sessionId: "session-1",
+    repo: {
+      owner: "octocat",
+      name: "hello-world",
+      description: null,
+      language: "TypeScript",
+      stars: 1,
+      defaultBranch: "main",
+      url: "https://github.com/octocat/hello-world",
+    },
+    overview: "",
+    architecture: { summary: "", layers: [], diagram: null },
+    setup: { prerequisites: [], steps: [], notes: null },
+    importantFiles: [],
+    securityFindings: [],
+    isDemo: false,
+  };
+}
+
 beforeEach(() => {
   localStorage.clear();
 });
@@ -34,31 +56,24 @@ describe("AppShell repository defaults", () => {
   });
 
   it("uses the imported repository name instead of a default repository", () => {
-    const analysis: AnalyzeResponse = {
-      repoId: "repo-1",
-      sessionId: "session-1",
-      repo: {
-        owner: "octocat",
-        name: "hello-world",
-        description: null,
-        language: "TypeScript",
-        stars: 1,
-        defaultBranch: "main",
-        url: "https://github.com/octocat/hello-world",
-      },
-      overview: "",
-      architecture: { summary: "", layers: [], diagram: null },
-      setup: { prerequisites: [], steps: [], notes: null },
-      importantFiles: [],
-      securityFindings: [],
-      isDemo: false,
-    };
-    localStorage.setItem("cr_analysis", JSON.stringify(analysis));
+    localStorage.setItem("cr_analysis", JSON.stringify(makeAnalysis()));
 
     renderShell("/dashboard");
 
     expect(screen.getAllByText("octocat/hello-world").length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(/Gyan|universe-flix/i);
     expect(within(screen.getByRole("main")).getByText("Route content")).toBeDefined();
+  });
+
+  it("keeps the import screen neutral when an earlier repository is cached", () => {
+    localStorage.setItem("cr_analysis", JSON.stringify(makeAnalysis()));
+
+    renderShell("/");
+
+    expect(screen.getAllByText("Workspace").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Import repository").length).toBeGreaterThan(0);
+    expect(screen.queryByText("octocat/hello-world")).toBeNull();
+    expect(screen.queryByText("Re-analyze")).toBeNull();
+    expect(screen.queryByText("Share")).toBeNull();
   });
 });

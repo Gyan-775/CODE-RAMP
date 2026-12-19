@@ -30,7 +30,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { analysis } = useSessionContext();
   const { theme, setTheme } = useTheme();
-  const repository = analysis?.repo;
+  const activeAnalysis = location.pathname === "/" ? null : analysis;
+  const repository = activeAnalysis?.repo;
   const repoLabel = repository ? `${repository.owner}/${repository.name}` : null;
   const currentStep = WORKSPACE_STEPS.findIndex((step) => step.path === location.pathname);
   const activeIndex = Math.max(0, currentStep);
@@ -94,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="sidebar-section repo-section">
-            {analysis ? (
+            {activeAnalysis ? (
               <>
                 <div className="sidebar-label repo-label"><span>{repository?.name}</span><b className="mono">{activeIndex + 1}/7</b></div>
                 {WORKSPACE_STEPS.map((step, index) => {
@@ -160,14 +161,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="topbar-actions">
-            {analysis && location.pathname === "/mentor" ? (
+            {activeAnalysis && location.pathname === "/mentor" ? (
               <>
-                <span className="status-pill sky mentor-grounded"><i />Grounded in {analysis.importantFiles.length} classified files</span>
+                <span className="status-pill sky mentor-grounded"><i />Grounded in {activeAnalysis.importantFiles.length} classified files</span>
                 <button className="button ghost topbar-reanalyze"><span>Save thread</span></button>
                 <button className="button secondary topbar-share"><span>Export</span></button>
                 <button className="button primary" onClick={() => navigate("/mentor")}><FontAwesomeIcon icon={faPlus} /><span>New thread</span></button>
               </>
-            ) : analysis ? (
+            ) : activeAnalysis ? (
               <>
                 <button className="button ghost topbar-reanalyze"><FontAwesomeIcon icon={faRotate} /><span>Re-analyze</span></button>
                 <button className="button secondary topbar-share"><FontAwesomeIcon icon={faShareNodes} /><span>Share</span></button>
@@ -176,7 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : location.pathname !== "/" ? (
               <button className="button primary" onClick={() => navigate("/")}>Import repository</button>
             ) : null}
-            {analysis && (
+            {activeAnalysis && (
               <button className="icon-button unread" aria-label="Notifications"><FontAwesomeIcon icon={faBell} /><i /></button>
             )}
           </div>
